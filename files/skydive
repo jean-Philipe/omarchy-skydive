@@ -8,6 +8,26 @@ pause_opensky() {
   fi
 }
 case "${1:-toggle}" in
+  voice-on|voice-off|headphones|speakers)
+    tts="$HOME/.local/share/skydive-tts"
+    [[ -x "$tts/venv/bin/python" ]] || { echo "Ejecuta ./setup-tts primero"; exit 1; }
+    case "$1" in
+      voice-on) [[ -f "$tts/enabled" ]] || printf '%s\n' ef_dora > "$tts/enabled" ;;
+      voice-off) [[ ! -f "$tts/enabled" ]] || unlink "$tts/enabled" ;;
+      headphones) touch "$tts/headphones" ;;
+      speakers) [[ ! -f "$tts/headphones" ]] || unlink "$tts/headphones" ;;
+    esac
+    echo "Voz configurada. Reinicia la sesión para aplicar el cambio."
+    exit ;;
+  blender)
+    app=$(command -v blender || :)
+    if [[ -z "$app" && -f "$HOME/.local/share/applications/blender.desktop" ]];then
+      app=$(sed -n 's/^TryExec=//p' "$HOME/.local/share/applications/blender.desktop" | head -1)
+    fi
+    [[ -x "$app" && "${app##*/}" == blender ]] || { echo "Falta Blender"; exit 1; }
+    gpu=()
+    if [[ -x "$HOME/.local/bin/gpu-nvidia" ]]; then gpu=("$HOME/.local/bin/gpu-nvidia"); fi
+    exec "${gpu[@]}" "$app" --disable-autoexec -P "$base/blender_watch.py" ;;
   time) cat "$XDG_RUNTIME_DIR/skydive-time"; exit ;;
   auto|phrase|live)
     mode="$HOME/.local/share/skydive-es/mode"
@@ -42,7 +62,7 @@ case "${1:-toggle}" in
     trap 'rmdir "$marker" 2>/dev/null || :' EXIT
     ;;
   start) ;;
-  *) echo "Uso: skydive [start|demo|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time]" >&2; exit 2 ;;
+  *) echo "Uso: skydive [start|demo|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time|voice-on|voice-off|headphones|speakers|blender]" >&2; exit 2 ;;
 esac
 pause_opensky
 if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED; then

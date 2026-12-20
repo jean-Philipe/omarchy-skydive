@@ -32,3 +32,12 @@ class Meter(unittest.TestCase):
             )
             self.assertEqual(out, pcm)
             self.assertEqual(meter.recv(8), bytes([64]))
+            (Path(d) / "speaking").touch()
+            muted = subprocess.check_output(
+                ["python", bridge, "--record", "--format=s16le"],
+                env=dict(os.environ, SKYDIVE_LEVEL=address),
+                input=pcm,
+                timeout=4,
+            )
+            self.assertEqual(muted, bytes(len(pcm)))
+            self.assertEqual(meter.recv(8), bytes([0]))

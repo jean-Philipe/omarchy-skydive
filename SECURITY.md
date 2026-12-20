@@ -16,3 +16,5 @@ Para reportar una vulnerabilidad, usa **Security → Report a vulnerability** en
 La voz local puede mantener un resumen breve de la tarea en RAM y enviarlo al reconectar. No dictes secretos. Cierra el servicio para eliminar el resumen. La comprobación de ciertos atajos usa capturas pequeñas en memoria sin guardar imágenes. La escucha local puede confundir una voz externa con una orden.
 
 La autorización para ejecutar Python en Blender es una instrucción de comportamiento. No constituye una restricción técnica. Python en Blender dispone de los permisos de tu cuenta. No autorices código de terceros ni trabajes con datos confidenciales. Consulta [los límites de la prueba](docs/blender.md).
+
+El resumen también puede enviarse durante la sesión si pides retomar la tarea o si el agente expresa que perdió el contexto. La voz opcional convierte respuestas recibidas en audio local y puede revelar información a quienes estén cerca. Los filtros son aproximados. Usa auriculares o desactiva la voz en entornos compartidos. El observador de Blender usa un socket del usuario para comparar huellas de texto. Verificar los caracteres no valida la seguridad del script.

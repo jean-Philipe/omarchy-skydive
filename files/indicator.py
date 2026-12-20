@@ -12,6 +12,8 @@ import time
 
 import cairo
 import gi
+from replies import Replies
+from voice import Speaker
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
@@ -45,6 +47,9 @@ local = False
 last_clear = None
 level = 0.0
 child = None
+project = False
+voice_error = False
+typing_error = False
 preview = sys.argv[1:] == ["--preview"]
 
 
@@ -57,8 +62,13 @@ def draw(_, cr, w, h):
     cr.close_path()
     cr.set_source_rgba(0.045, 0.06, 0.10, 0.96)
     cr.fill_preserve()
-    cr.set_source_rgba(1, 1, 1, 0.35)
-    cr.set_line_width(1)
+    if typing_error:
+        cr.set_source_rgb(1, 0.36, 0.23)
+    elif project:
+        cr.set_source_rgb(0.89, 0.65, 1)
+    else:
+        cr.set_source_rgba(1, 1, 1, 0.35)
+    cr.set_line_width(2 if project or typing_error else 1)
     cr.stroke()
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
     cr.set_line_width(2.5)
@@ -85,7 +95,22 @@ def draw(_, cr, w, h):
 
 
 def tick():
-    global level, connected
+    global level, connected, voice_error, typing_error
+    if speaker.proc and speaker.proc.poll() is not None and not voice_error:
+        voice_error = True
+        speaker.close()
+        notice("La voz local se detuvo. La sesión sigue disponible.")
+    pending = os.path.join(tmp, "typing-active")
+    try:
+        stalled = time.time() - os.stat(pending).st_mtime > 3
+    except FileNotFoundError:
+        stalled = False
+    if not typing_error and (stalled or os.path.exists(tmp + "/typing-error")):
+        typing_error = True
+        area.queue_draw()
+        notice(
+            "Escritura incompleta. Revisa Blender y reinicia Skydive antes de continuar."
+        )
     peak = 0
     try:
         for _ in range(32):
@@ -131,12 +156,21 @@ def notice(text):
 
 
 def event(kind):
-    global connected, last_clear, local
+    global connected, last_clear, local, project
+    if kind in ("project_on", "project_off"):
+        project = kind == "project_on"
+        area.queue_draw()
+        return
     if kind in ("local", "connecting", "live"):
         if connected and kind == "live":
             return
         local = kind == "local"
         connected = kind == "live"
+        if local:
+            speaker.send(None)
+            GLib.timeout_add_seconds(15, release_voice)
+        elif not voice_error:
+            start_voice()
         if last_clear:
             GLib.source_remove(last_clear)
             last_clear = None
@@ -158,8 +192,30 @@ def event(kind):
         loop.quit()
 
 
+def start_voice():
+    global voice_error
+    if speaker.start() is False:
+        voice_error = True
+        notice("No se pudo cargar la voz local. La sesión sigue disponible.")
+
+
+def release_voice():
+    if local:
+        speaker.close()
+    return False
+
+
+def speak(text):
+    if connected:
+        speaker.send(text)
+    return False
+
+
 def watch():
+    replies = Replies()
     for line in child.stdout:
+        if text := replies.feed(line):
+            GLib.idle_add(speak, text)
         if line.startswith("GATE "):
             GLib.idle_add(event, line.strip()[5:])
         elif "[RTC] connected" in line or "session.created:" in line:
@@ -172,6 +228,7 @@ def watch():
 
 
 def interrupt():
+    speaker.send(None)
     if last_clear:
         GLib.source_remove(last_clear)
     clear()
@@ -180,6 +237,7 @@ def interrupt():
 
 area.set_draw_func(draw)
 with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as tmp:
+    speaker = Speaker(tmp)
     meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     meter.bind(tmp + "/level")
     meter.setblocking(False)
@@ -188,6 +246,8 @@ with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as tmp:
     win.present()
     started = time.monotonic()
     if not preview:
+        if not os.getenv("SKYDIVE_PHRASE"):
+            start_voice()
         child = subprocess.Popen(
             sys.argv[1:],
             env=dict(os.environ, SKYDIVE_LEVEL=tmp + "/level"),
@@ -209,5 +269,6 @@ with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as tmp:
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
+        speaker.close()
         meter.close()
         win.destroy()

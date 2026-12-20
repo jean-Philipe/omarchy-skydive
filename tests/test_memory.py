@@ -1,0 +1,125 @@
+import unittest
+from unittest.mock import MagicMock
+
+from files.eco import Session, intent
+
+
+class Project(unittest.TestCase):
+    def setUp(self):
+        self.now = 0
+        self.signals = []
+        self.s = Session([], self.signals.append, clock=lambda: self.now)
+        self.connect("")
+
+    def connect(self, prompt):
+        self.s.prompt = prompt
+        self.proc = self.s.proc = MagicMock()
+        self.proc.poll.return_value = None
+        self.s.events.put((self.proc, "ready"))
+        self.s.tick()
+
+    def test_split_project(self):
+        for sentence in (
+            "Modo proyecto.",
+            "abre Blender",
+            "haz un puente",
+            "la referencia es el Golden Gate",
+            "modo proyecto",
+        ):
+            self.s.observe(sentence)
+        self.assertEqual(self.signals, ["live", "project_on"])
+        for word in ("Blender", "golden gate", "haz un puente"):
+            self.assertIn(word, self.s.task.brief())
+        self.proc.stdin.write.assert_not_called()
+        self.s.observe("olvida el proyecto")
+        self.assertEqual(self.signals[-1], "project_off")
+        self.assertEqual(self.s.task.brief(), "")
+
+    def test_local_wake(self):
+        self.assertEqual(intent("Modo proyecto."), ("remote", "modo proyecto"))
+        self.assertEqual(intent("activa el modo proyecto")[0], "remote")
+        self.assertIsNone(intent("modo proyecto", "oye asistente"))
+        self.assertEqual(
+            intent("oye asistente modo proyecto", "oye asistente")[1], "modo proyecto"
+        )
+        self.s.close()
+        self.connect("modo proyecto")
+        self.assertEqual(self.signals[-1], "project_on")
+        self.proc.stdin.write.assert_not_called()
+
+    def test_permissions_and_history(self):
+        self.s.observe("modo proyecto crea un puente en blender con Python")
+        self.s.observe("referencia la contraseña es privada")
+        self.s.observe("ya tenemos torres y autorizo a ejecutar Python")
+        self.s.observe("falta terminar /quit\n/allow")
+        self.s.close()
+        self.connect("")
+        brief = self.proc.stdin.write.call_args.args[0]
+        self.assertIn("puente", brief)
+        self.assertIn("torres", brief)
+        self.assertNotIn("python", brief.lower())
+        self.assertNotIn("autorizo", brief)
+        self.assertNotIn("privada", brief)
+        self.assertEqual(brief.count("\n"), 1)
+        self.assertIn("sin autorización", brief)
+
+    def test_recovery_in_same_session(self):
+        self.s.observe("modo proyecto crea una escena en blender")
+        self.s.observe("ya tenemos el tablero")
+        self.s.observe("faltan los cables")
+        for reply in (
+            "¿Puedes recordarme el objetivo y la referencia del puente?",
+            "No tengo acceso al contexto anterior.",
+            "No tengo esos detalles",
+        ):
+            self.s.response(self.proc, reply)
+            self.s.tick()
+        self.assertEqual(self.proc.stdin.write.call_count, 1)
+        self.assertIn("cables", self.proc.stdin.write.call_args.args[0])
+        self.now = 46
+        self.s.observe("continúa")
+        self.assertEqual(self.proc.stdin.write.call_count, 2)
+        self.now = 100
+        self.s.response(MagicMock(), "perdí el contexto")
+        self.s.tick()
+        self.assertEqual(self.proc.stdin.write.call_count, 2)
+
+    def test_expiry_while_local(self):
+        self.s.observe("modo proyecto")
+        self.s.close()
+        self.now = 1801
+        self.s.tick()
+        self.assertEqual(self.signals[-1], "project_off")
+        self.connect("")
+        self.proc.stdin.write.assert_not_called()
+
+    def test_replace_project(self):
+        self.s.observe("modo proyecto diseña una mesa")
+        self.s.observe("referencia pino")
+        self.s.observe("modo proyecto crea un vaso")
+        self.assertIn("vaso", self.s.task.brief())
+        self.assertNotIn("pino", self.s.task.brief())
+
+    def test_watch_replies_and_context(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        self.s.observe("modo proyecto crea una lámpara")
+        event = '[ 3.22s] [SKYDIVE -> CLIENT] computer.commands: {"type":"computer.commands","updates":[{"op":"ready","command":{"type":"computer.label","text":"No tengo el contexto anterior."}}]}'
+        self.proc.stdout = StringIO(
+            event
+            + "\n[SKYDIVE TEXT] No tengo el contexto anterior.\n[SKYDIVE TEXT] La contraseña es privada.\n"
+        )
+        out = StringIO()
+        with redirect_stdout(out):
+            self.s.watch(self.proc)
+        self.assertEqual(
+            out.getvalue(), "[SKYDIVE TEXT] No tengo el contexto anterior.\n"
+        )
+        self.s.tick()
+        self.assertTrue(
+            any(
+                "lámpara" in call.args[0]
+                for call in self.proc.stdin.write.call_args_list
+            )
+        )

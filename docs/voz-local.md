@@ -31,3 +31,23 @@ OpenAI indica que [la escucha de fondo consume cuota](https://help.openai.com/en
 ### Comprobación del inicio directo
 
 En la revisión posterior del modo auto, con audio sintético en silencio y Freefall real en sandbox sin micrófono, hubo dos conexiones de 0,58 y 0,60 segundos desde la solicitud. En la segunda se utilizó el canal local de reactivación del atajo. Con un temporizador de ensayo de 4 segundos el contador registró 8 segundos conectado sobre 18. Una prueba de reloj simulado verificó el umbral normal de 60 segundos y su reinicio ante acciones. El tiempo conectado depende de las conversaciones, acciones y ruido detectados. No mide los créditos reales.
+
+## Respuestas habladas
+
+Esta opción es independiente de la escucha con Vosk. Necesita `uv`, curl y pacat. Con el cliente actualizado y detenido, ejecuta una sola de estas variantes.
+
+- `./setup-tts --cuda` usa ONNX Runtime para CUDA 12 y cuDNN 9. Intenta reutilizar las bibliotecas compatibles de Whisper. Puede recurrir a CPU si CUDA falla.
+- `./setup-tts` usa CPU.
+
+El instalador usa un entorno privado Python 3.12, descarga [Kokoro y sus voces](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) y verifica ambas huellas SHA-256. Los archivos del modelo ocupan unos 338 MiB más las dependencias. Si se interrumpe, revisa la carpeta `~/.local/share/skydive-tts` antes de volver a intentarlo. El instalador no sobrescribe una carpeta existente. Para desinstalar la voz detén Skydive y retira esa carpeta por separado.
+
+| Control | Efecto |
+|---|---|
+| `skydive speakers` | Predeterminado. Durante la reproducción entrega silencio al reconocedor y al agente para reducir el eco. |
+| `skydive headphones` | Mantiene la escucha durante la respuesta. Usa auriculares para evitar que Skydive se escuche a sí mismo. |
+| `skydive voice-off` y `skydive voice-on` | Desactivan o activan la síntesis. Reinicia la sesión tras cambiar de configuración. |
+| **Super + Alt + C** | Interrumpe la voz, vacía la cola y limpia anotaciones. El control del escritorio sigue activo. |
+
+El modelo se precarga al conectar y se libera tras unos 15 segundos en espera local. Dora lee en español las respuestas breves y completas que el cliente identifica en el flujo de Freefall. El audio se genera en memoria. Los filtros omiten mensajes truncados, repeticiones recientes, estados, código y posibles secretos. Pueden descartar respuestas válidas o pasar por alto información privada. No hay garantía de interrupción automática al hablar ni de lectura palabra por palabra.
+
+En una RTX 1000 Ada, con una respuesta real de Skydive en entorno simulado y salida virtual PipeWire, transcurrieron 175 ms entre recibir «Podemos continuar con los cables» y detectar audio con el modelo precargado. Al conectar con el modelo aún cargando, la misma prueba tardó 2.224 ms. Son mediciones puntuales que excluyen la espera hasta que Skydive responde y la latencia del dispositivo físico. Con voz sintética y sin ruido, Vosk reconoció las nueve frases ensayadas de activación, objetivo, referencia, avance, recuperación y cierre del proyecto.

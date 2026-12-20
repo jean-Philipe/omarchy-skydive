@@ -1,0 +1,14 @@
+#!/usr/bin/python
+"""Freefall literal text adapter. No clipboard, no script execution."""
+
+import os
+import runpy
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if args[:3] != ["-s", "45", "--"] or len(args) != 4:
+    os.execv("/usr/bin/wtype", ["wtype", *args])
+base = Path(__file__).resolve().parent.parent
+module = runpy.run_path(str(base / "freefall-wayland"))
+sys.exit(module["literal"](base, args))

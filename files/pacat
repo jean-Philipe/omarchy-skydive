@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Pass the original PCM through unchanged. Report one byte of volume locally."""
+"""Send silence only during local speaker playback. Never change device settings."""
 
 import os
 import socket
@@ -12,11 +12,14 @@ address = os.getenv("SKYDIVE_LEVEL")
 if not address or "--record" not in args or "--format=s16le" not in args:
     os.execv(args[0], args)
 
+speaking = os.path.join(os.path.dirname(address), "speaking")
 meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 meter.setblocking(False)
 with subprocess.Popen(args, stdout=subprocess.PIPE) as source:
     try:
         while data := source.stdout.read(3840):
+            if os.path.exists(speaking):
+                data = bytes(len(data))
             sys.stdout.buffer.write(data)
             sys.stdout.buffer.flush()
             samples = array("h", data[: len(data) // 2 * 2])

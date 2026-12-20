@@ -11,11 +11,19 @@ Usa una escena de prueba y mantén a la vista el monitor compartido. El reposito
 
 ## Qué recuerda
 
-La memoria necesita [voz local](voz-local.md) en modo auto o phrase. En el modo continuo original no se ejecuta el reconocedor local. El cliente escucha «modo proyecto» seguido del objetivo en una misma frase. También reconoce algunas peticiones de creación que mencionan Blender. El reconocimiento de voz puede fallar. Para una tarea compleja conviene separar el objetivo de las autorizaciones.
+La memoria necesita [voz local](voz-local.md) en modo auto o phrase. En el modo continuo original no se ejecuta el reconocedor local. Di «modo proyecto». El borde violeta confirma que está activo. Puedes decir el objetivo por separado, por ejemplo «objetivo, crea un puente colgante en San Francisco». También reconoce algunas peticiones de creación que mencionan Blender. El reconocimiento de voz puede fallar. Para una tarea compleja conviene separar el objetivo de las autorizaciones.
 
-En una tarea activa puedes actualizar el resumen con frases que empiecen por «objetivo», «referencia», «ya tenemos» o «falta». Cada campo conserva la última descripción reconocida. «Olvida la tarea» lo elimina. Las referencias son descripciones verbales. No almacena imágenes, audio, archivos del proyecto ni una transcripción completa. Tampoco deduce automáticamente cada objeto creado. Este resumen se transmite como texto a Skydive al reconectar. Dura como máximo 30 minutos sin actividad de la tarea y se pierde al detener el servicio.
+En una tarea activa puedes actualizar el resumen con frases que empiecen por «objetivo», «referencia», «ya tenemos» o «falta». Cada campo conserva la última descripción reconocida. «Olvida la tarea» lo elimina. Las referencias son descripciones verbales. No almacena imágenes, audio, archivos del proyecto ni una transcripción completa. Tampoco deduce automáticamente cada objeto creado. El cliente envía este resumen a Skydive al reconectar. También puede recordárselo si detecta que pide de nuevo el contexto o si dices «recuerda el proyecto» o «continúa» en verde. Limita estos recordatorios a uno cada 45 segundos y los evita durante arrastres. El resumen no renueva permisos para ejecutar código. Dura como máximo 30 minutos sin actividad de la tarea y se pierde al detener el servicio.
 
 La pausa normal llega tras 60 segundos sin actividad. El inicio de un proyecto, sus notas y la actividad de escritorio reconocida dan hasta cinco minutos de margen. Un arrastre sin liberación tiene también un límite de cinco minutos sin actividad. Los trabajos silenciosos más largos pueden requerir `skydive live`. El tiempo conectado consume cuota.
+
+## Verificación de escritura
+
+Con Blender instalado, abre una instancia nueva mediante `skydive blender`. También puedes añadir `-P /ruta/absoluta/a/blender_watch.py` al final del comando del lanzador de Blender. El archivo está en `~/.local/share/omarchy-skydive/`. Si modificaste el lanzador, quita esos argumentos antes de desinstalar el cliente.
+
+El observador compara la huella SHA-256 del texto recién insertado con la del bloque enviado. Necesita un único editor de texto visible, sin selección. No ejecuta el texto ni guarda la escena. Se aplica al envío literal de Freefall de al menos ocho caracteres, en bloques de hasta 192, con un plazo total de 2,4 segundos. Para scripts usa líneas cortas y un documento nuevo. Sin el observador, la comprobación exacta queda desactivada. Tampoco verifica el pegado manual ni el código generado fuera del editor.
+
+El cliente convierte pulsaciones sostenidas de letras sin modificadores en pulsaciones breves en Blender. Una lectura incorrecta, una secuencia de 12 letras iguales o un cambio de foco durante la escritura pueden activar el borde rojo. Revisa el texto y reinicia Skydive para recuperar los clics y pulsaciones automáticos en Blender. El bloqueo no deshace lo escrito ni garantiza que el código sea correcto.
 
 ## Teclado y comprobación
 
@@ -34,3 +42,5 @@ Prueba del 20 de diciembre de 2026 con Blender 4.5.18, NVIDIA RTX 1000 Ada, Vulk
 - **El resultado es una maqueta 3D.** Quedaron pendientes el realismo del agua, la iluminación y los acabados. No hay garantía de hiperrealismo, continuidad perfecta ni recuperación tras cerrar Blender sin guardar.
 
 Para ejecutar las pruebas sin red, usa `python -m unittest discover -s tests`. Para contrastar manualmente el teclado, parte de una escena nueva, apunta al visor, alterna Ctrl + Espacio dos veces y ejecuta S, Z, 2, Enter. Revisa las dimensiones en el panel N antes de deshacer y rehacer. Repite el ensayo en una aplicación distinta para comprobar que se mantienen sus atajos.
+
+En otro ensayo aislado, cinco ciclos de escritura en Blender 4.5.18 sumaron 9.455 caracteres. El contenido leído coincidió al final de cada envío, incluidos símbolos, mayúsculas y tildes. Una cadena de 80 letras «u» se rechazó sin insertar caracteres. La prueba mide la escritura y no evalúa la calidad del modelado.

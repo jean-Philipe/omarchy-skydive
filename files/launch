@@ -8,6 +8,9 @@ if [[ -d "$XDG_RUNTIME_DIR/skydive-demo" ]] && rmdir "$XDG_RUNTIME_DIR/skydive-d
   set -- --no-overlay "$@"
   context+=" Modo demostración sin anotaciones. No escribas mensajes sobre la pantalla."
 fi
+if [[ -f "$HOME/.local/share/skydive-tts/enabled" ]]; then
+  context+=" Hay voz local. Cuando respondas a la persona usa una frase natural en español por etiqueta de texto, de hasta 140 caracteres. No escribas las respuestas dentro de las aplicaciones. Evita estados, datos sensibles y código en las etiquetas. El cliente local gestiona el modo proyecto, no niegues esa función."
+fi
 gpu=()
 if [[ -x "$HOME/.local/bin/gpu-nvidia" ]]; then gpu=("$HOME/.local/bin/gpu-nvidia"); fi
 voice="$HOME/.local/share/skydive-es"
