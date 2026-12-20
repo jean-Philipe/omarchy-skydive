@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Pass the onset of an interruption while suppressing local speaker echo."""
+"""Keep recording at a constant cadence while local speaker audio is playing."""
 
 import os
 import socket
@@ -15,7 +15,7 @@ if not address or "--record" not in args or "--format=s16le" not in args:
 
 speaking = os.path.join(os.path.dirname(address), "speaking")
 folder = os.path.dirname(address)
-headphones = os.path.join(folder, "headphone-audio")
+interrupted = os.path.join(folder, "interrupted")
 rate = next(
     (int(arg[7:]) for arg in args if arg.startswith("--rate=") and arg[7:].isdigit()),
     24000,
@@ -31,50 +31,12 @@ def fresh(path):
         return False
 
 
-def interrupt(data):
-    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
-        client.settimeout(0.03)
-        try:
-            client.connect(os.path.join(folder, "interrupt.sock"))
-            client.send(rate.to_bytes(4, "little") + data)
-            return client.recv(8) == b"yes"
-        except OSError:
-            return None
-
-
 def stream(source):
-    pending = []
-    passing = False
-    errors = 0
     while data := source.read(2 * (rate // 25)):
-        talking = fresh(speaking)
-        listening = talking or fresh(headphones)
-        if not listening:
-            passing = False
-            errors = 0
-        elif not passing:
-            answer = interrupt(data)
-            errors = errors + 1 if answer is None else 0
-            passing = (
-                bool(answer)
-                or errors >= 3
-                or os.path.exists(os.path.join(folder, "interrupted"))
-            )
-            if errors == 3:
-                with open(os.path.join(folder, "interrupted"), "ab"):
-                    pass
-        # Two buffered blocks preserve the onset of a short interruption.
-        if talking and not passing:
-            pending.append(data)
-            if len(pending) > 2:
-                yield bytes(len(pending.pop(0)))
-            continue
-        for block in pending:
-            yield block if passing else bytes(len(block))
-        pending.clear()
+        # No microphone energy, timeout or IPC error can cancel playback.
+        if fresh(speaking) and not os.path.exists(interrupted):
+            data = bytes(len(data))
         yield data
-    for block in pending:
-        yield bytes(len(block))
 
 
 meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)

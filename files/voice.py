@@ -5,7 +5,6 @@ import os
 import queue
 import re
 import select
-import socket
 import subprocess
 import sys
 import threading
@@ -44,7 +43,8 @@ def environment():
 
 
 class Speaker:
-    def __init__(self, folder):
+    def __init__(self, folder, caption=None):
+        self.caption = caption
         self.flag = Path(folder) / "speaking"
         self.proc = None
 
@@ -69,12 +69,25 @@ class Speaker:
                 self.flag,
             ],
             stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE if self.caption else subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             env=environment(),
             bufsize=0,
         )
         os.set_blocking(self.proc.stdin.fileno(), False)
+
+        if self.caption:
+            threading.Thread(
+                target=self._events, args=(self.proc,), daemon=True
+            ).start()
+
+    def _events(self, proc):
+        with proc.stdout:
+            for raw in proc.stdout:
+                if proc is not self.proc:
+                    return
+                if raw.startswith(b"caption "):
+                    self.caption(json.loads(raw[8:]))
 
     def send(self, text):
         if not self.proc or self.proc.poll() is not None:
@@ -85,8 +98,15 @@ class Speaker:
             self.flag.with_name("interrupted").touch(mode=0o600)
         try:
             payload = (json.dumps(text, ensure_ascii=False) + "\n").encode()
-            if len(payload) > 4096 or self.proc.stdin.write(payload) != len(payload):
-                self.proc.kill()
+            # Nonblocking writes up to PIPE_BUF are atomic. A full pipe may
+            # reject a new reply, but it must never kill a playing utterance.
+            if len(payload) > 4096:
+                return False
+            if self.proc.stdin.write(payload) != len(payload):
+                if text is None:
+                    self.proc.kill()
+                return False
+            return True
         except (OSError, ValueError):
             self.flag.unlink(missing_ok=True)
 
@@ -109,11 +129,12 @@ class Speaker:
 def pieces(text):
     text = re.sub(r"\bSkydive\b", "Escáidáiv", text, flags=re.I)
     text = re.sub(r"\bBlender\b", "Blénder", text, flags=re.I)
-    while len(text) > 100:
-        stops = list(re.finditer(r"(?<=[.!?;,])\s", text[:100]))
-        cut = stops[0].start() if stops else text.rfind(" ", 0, 100)
+    # Keep normal replies in one utterance so commas retain their prosody.
+    while len(text) > 180:
+        stops = list(re.finditer(r"(?<=[.!?])\s", text[:180]))
+        cut = stops[0].start() if stops else text.rfind(" ", 0, 180)
         if cut <= 0:
-            cut = 100
+            cut = 180
         yield text[:cut]
         text = text[cut:].strip()
     if text:
@@ -159,121 +180,13 @@ def synth(model, text):
     return (audio.clip(-1, 1) * 32767).astype("<i2").tobytes()
 
 
-class Interruption:
-    """Compare 40 ms of microphone audio to our own recent playback, in memory."""
-
-    def __init__(self, headphones=False):
-        self.headphones = headphones
-        self.reference = b""
-        self.started = time.monotonic()
-        self.hits = 0
-        self.gain = None
-        self.offset = None
-        self.frames = 0
-
-    def detect(self, pcm, rate):
-        import numpy as np
-
-        mic = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
-        if rate == 48000:
-            mic = mic[::2]
-            rate = 24000
-        mic -= mic.mean()
-        level = float(np.sqrt(np.mean(mic * mic)))
-        if self.offset is not None:
-            self.offset += 960
-        speech = (
-            level > 300 and np.mean(np.signbit(mic[1:]) != np.signbit(mic[:-1])) < 0.4
-        )
-        if speech and not self.headphones:
-            elapsed = time.monotonic() - self.started
-            first = max(0, int((elapsed - 0.65) * 24000))
-            ref = np.frombuffer(self.reference, dtype="<i2")[
-                first : first + 21600
-            ].astype(np.float32)
-            if rate != 24000:
-                ref = (
-                    np.interp(
-                        np.arange(0, len(ref), 24000 / rate), np.arange(len(ref)), ref
-                    ).astype(np.float32)
-                    if len(ref)
-                    else ref
-                )
-            n = len(mic)
-            if len(ref) >= n:
-                integral = np.cumsum(np.r_[0.0, ref.astype(np.float64) ** 2])
-                energy = np.maximum(integral[n:] - integral[:-n], n * 100**2)
-                scores = np.abs(np.correlate(ref, mic)) / (level * np.sqrt(n * energy))
-                best = int(scores.argmax())
-                if self.offset is not None:
-                    predicted = round((self.offset - first) * rate / 24000)
-                    window = rate // 250
-                    if window < predicted < len(scores) - window:
-                        close = (
-                            predicted
-                            - window
-                            + int(
-                                scores[predicted - window : predicted + window].argmax()
-                            )
-                        )
-                        if scores[best] < 0.66 or scores[close] > 0.42:
-                            best = close
-                corr = float(scores[best])
-                gain = level / np.sqrt(energy[best] / n)
-                if corr > 0.60:
-                    self.offset = first + round(best * 24000 / rate)
-                    self.gain = (
-                        gain if self.gain is None else self.gain * 0.85 + gain * 0.15
-                    )
-                speech = corr < 0.38 or (
-                    corr < 0.65 and self.gain is not None and gain > 1.65 * self.gain
-                )
-        self.frames += 1
-        # Ignore the tail of the triggering utterance and the speaker attack.
-        # Headphones need no acoustic settling time.
-        if not self.headphones and self.frames <= 5:
-            self.hits = 0
-            return False
-        self.hits = self.hits + 1 if speech else 0
-        return self.hits >= (2 if self.headphones else 3)
-
-
-def listen(playback):
-    path = playback.flag.with_name("interrupt.sock")
-    path.unlink(missing_ok=True)
-    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
-        server.bind(str(path))
-        server.listen(2)
-        while True:
-            conn, _ = server.accept()
-            with conn:
-                conn.settimeout(0.05)
-                try:
-                    packet = conn.recv(8192)
-                    rate = int.from_bytes(packet[:4], "little")
-                    current = playback.detector
-                    interrupt = False
-                    if (
-                        current
-                        and 8000 <= rate <= 48000
-                        and len(packet) == 4 + 2 * (rate // 25)
-                    ):
-                        interrupt = current.detect(packet[4:], rate)
-                        if interrupt and playback.detector is current:
-                            playback.flag.with_name("interrupted").touch(mode=0o600)
-                            playback.cancel()
-                    conn.send(b"yes" if interrupt else b"no")
-                except OSError:
-                    pass
-
-
 class Playback:
-    def __init__(self, flag):
+    def __init__(self, flag, caption=None):
+        self.caption = caption
         self.flag = flag
-        self.detector = None
         self.open_flag = flag.with_name("headphone-audio")
         self.generation = 0
-        self.pending = queue.Queue(maxsize=3)
+        self.pending = queue.Queue(maxsize=64)
         self.player = None
         self.lock = threading.Lock()
 
@@ -294,11 +207,12 @@ class Playback:
             return
         if not isinstance(text, str) or len(text) > 600:
             return
+        # Backpressure must never cancel the current sentence or evict older replies.
         try:
-            self.pending.put_nowait((self.generation, time.monotonic(), text))
+            self.pending.put_nowait((self.generation, text))
         except queue.Full:
-            self.cancel()
-            self.pending.put_nowait((self.generation, time.monotonic(), text))
+            return False
+        return True
 
     def write_audio(self, player, data, generation, marker):
         # Never let a stalled audio server pin the input gate.
@@ -322,8 +236,8 @@ class Playback:
                 heartbeat = time.monotonic() + 0.1
 
     def play(self, model, item):
-        generation, when, text = item
-        if generation != self.generation or time.monotonic() - when > 8:
+        generation, text = item
+        if generation != self.generation:
             return
         player = None
         try:
@@ -337,7 +251,6 @@ class Playback:
                     if not player:
                         self.flag.with_name("interrupted").unlink(missing_ok=True)
                         headphones = (BASE / "headphones").exists()
-                        self.detector = Interruption(headphones)
                         marker = self.open_flag if headphones else self.flag
                         marker.touch(mode=0o600)
                         player = self.player = subprocess.Popen(
@@ -356,7 +269,8 @@ class Playback:
                             # Bound queued PCM to 85 ms so drain does not cut off a sentence.
                             pipesize=4096,
                         )
-                self.detector.reference += data
+                        if self.caption:
+                            self.caption(text)
                 self.write_audio(player, data, generation, marker)
             if player:
                 player.stdin.close()
@@ -373,7 +287,8 @@ class Playback:
                     if generation == self.generation:
                         time.sleep(0.12)
             finally:
-                self.detector = None
+                if self.caption and player:
+                    self.caption(None)
                 self.open_flag.unlink(missing_ok=True)
                 self.player = None
                 self.flag.unlink(missing_ok=True)
@@ -413,8 +328,11 @@ def main():
             "ms",
         )
         return
-    playback = Playback(Path(sys.argv[2]))
-    threading.Thread(target=listen, args=(playback,), daemon=True).start()
+
+    def caption(text):
+        print("caption " + json.dumps(text), flush=True)
+
+    playback = Playback(Path(sys.argv[2]), caption)
     thread = threading.Thread(target=playback.run, daemon=True)
     thread.start()
     try:

@@ -19,7 +19,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GLibUnix", "2.0")
 gi.require_version("Gtk4LayerShell", "1.0")
-from gi.repository import Gdk, GLib, GLibUnix, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, GLibUnix, Gtk, Pango  # noqa: E402
 from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
 
 os.environ.pop("LD_PRELOAD", None)
@@ -36,11 +36,53 @@ Layer.set_anchor(win, Layer.Edge.BOTTOM, True)
 Layer.set_margin(win, Layer.Edge.BOTTOM, 24)
 Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE)
 css = Gtk.CssProvider()
-css.load_from_data(b"window {background: transparent; box-shadow: none;}")
+css.load_from_data(
+    b"window {background: transparent; box-shadow: none;} label.caption {background: rgba(14,18,26,.94);color: #f8fafc;border-radius: 14px; padding: 9px 16px; font-size: 16px; font-weight: 500;}"
+)
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
 area = Gtk.DrawingArea()
 area.set_size_request(68, 36)
-win.set_child(area)
+area.set_halign(Gtk.Align.CENTER)
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+subtitle = Gtk.Label()
+subtitle.add_css_class("caption")
+subtitle.set_wrap(True)
+subtitle.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+subtitle.set_max_width_chars(52)
+subtitle.set_justify(Gtk.Justification.CENTER)
+subtitle.set_visible(False)
+box.append(subtitle)
+box.append(area)
+win.set_child(box)
+caption_timer = None
+
+
+def hide_caption():
+    global caption_timer
+    if caption_timer:
+        GLib.source_remove(caption_timer)
+        caption_timer = None
+    subtitle.set_visible(False)
+    subtitle.set_text("")
+    return False
+
+
+def caption(text):
+    global caption_timer
+    if os.getenv("SKYDIVE_DEMO") or not os.getenv("SKYDIVE_CAPTIONS"):
+        return False
+    if caption_timer:
+        GLib.source_remove(caption_timer)
+        caption_timer = None
+    if text and connected:
+        subtitle.set_text(text)
+        subtitle.set_visible(True)
+        caption_timer = GLib.timeout_add_seconds(70, hide_caption)
+    elif subtitle.get_visible():
+        caption_timer = GLib.timeout_add(900, hide_caption)
+    return False
+
+
 win.connect("map", lambda w: w.get_surface().set_input_region(cairo.Region()))
 connected = False
 local = False
@@ -99,6 +141,7 @@ def tick():
     if speaker.proc and speaker.proc.poll() is not None and not voice_error:
         voice_error = True
         speaker.close()
+        hide_caption()
         notice("La voz local se detuvo. La sesión sigue disponible.")
     pending = os.path.join(tmp, "typing-active")
     try:
@@ -157,6 +200,9 @@ def notice(text):
 
 def event(kind):
     global connected, last_clear, local, project
+    if kind == "stop_voice":
+        interrupt()
+        return
     if kind in ("project_on", "project_off"):
         project = kind == "project_on"
         area.queue_draw()
@@ -167,6 +213,7 @@ def event(kind):
         local = kind == "local"
         connected = kind == "live"
         if local:
+            hide_caption()
             speaker.send(None)
             GLib.timeout_add_seconds(15, release_voice)
         elif not voice_error:
@@ -207,7 +254,17 @@ def release_voice():
 
 def speak(text):
     if connected:
-        speaker.send(text)
+        if speaker.proc and speaker.proc.poll() is None:
+            speaker.send(text)
+        elif os.getenv("SKYDIVE_CAPTIONS"):
+            caption(text)
+            GLib.timeout_add_seconds(8, expire_text, text)
+    return False
+
+
+def expire_text(text):
+    if subtitle.get_text() == text:
+        hide_caption()
     return False
 
 
@@ -228,6 +285,7 @@ def watch():
 
 
 def interrupt():
+    hide_caption()
     speaker.send(None)
     if last_clear:
         GLib.source_remove(last_clear)
@@ -237,7 +295,7 @@ def interrupt():
 
 area.set_draw_func(draw)
 with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as tmp:
-    speaker = Speaker(tmp)
+    speaker = Speaker(tmp, lambda text: GLib.idle_add(caption, text))
     meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     meter.bind(tmp + "/level")
     meter.setblocking(False)

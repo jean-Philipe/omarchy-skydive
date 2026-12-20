@@ -106,6 +106,19 @@ def normalize(text):
     return " ".join(text.lower().split()).strip("¿?¡!.,: ")
 
 
+def stop_voice(text, final):
+    """Only explicit local stop requests can flush the speech queue."""
+    words = normalize(text)
+    if final and words in {"para", "alto", "silencio", "basta"}:
+        return True
+    return bool(
+        re.fullmatch(
+            r"(?:oye |por favor |asistente )?(?:detente|cállate|callate|deja de hablar|para de hablar|para por favor|para para|guarda silencio|deja de leer|para la voz|para un momento)$",
+            words,
+        )
+    )
+
+
 def intent(text, phrase=""):
     text = normalize(text)
     prefix = phrase or "oye asistente"
@@ -469,7 +482,8 @@ def main():
     speech = Speech()
     speaking = Path(os.environ["SKYDIVE_LEVEL"]).parent / "speaking"
     interrupted = speaking.with_name("interrupted")
-    recent = []
+    was_playing = False
+    headphones = speaking.with_name("headphone-audio")
     stats = Path(os.environ["XDG_RUNTIME_DIR"]) / "skydive-time"
     start = time.monotonic()
     last_report = -1
@@ -502,25 +516,37 @@ def main():
     partial = ""
     try:
         while data := source.stdout.read(1280):
-            try:
-                playing = time.time() - speaking.stat().st_mtime < 1
-            except OSError:
-                playing = False
-            if playing and not interrupted.exists():
-                recent = (recent + [data])[-3:]
-                data = bytes(len(data))
-            elif recent:
-                if interrupted.exists():
-                    data = b"".join(recent) + data
-                recent = []
+            playing = False
+            for marker in (speaking, headphones):
+                try:
+                    if time.time() - marker.stat().st_mtime < 1:
+                        playing = True
+                        break
+                except OSError:
+                    continue
+            playing = playing and not interrupted.exists()
+            if playing != was_playing:
+                speech.lib.vosk_recognizer_reset(speech.rec)
+                partial = ""
+                was_playing = playing
             peak = max(map(abs, array("h", data)), default=0)
             try:
                 meter.sendto(bytes([min(255, peak // 32)]), os.environ["SKYDIVE_LEVEL"])
             except OSError:
                 pass
+            # Suppress low-level loudspeaker bleed only for the local stop recognizer.
+            # A peak can admit audio to ASR but never directly cancel a reply.
+            if playing and not headphones.exists() and peak < 1500:
+                data = bytes(len(data))
             final, text = speech.feed(data)
             now = time.monotonic()
-            if not session.proc and wake.poll():
+            if playing and session.proc:
+                # Recognize stop commands locally, never use the speaker echo as project notes.
+                session.last = now
+                if stop_voice(text, final):
+                    interrupted.touch(mode=0o600)
+                    emit("stop_voice")
+            elif not session.proc and wake.poll():
                 speech.lib.vosk_recognizer_reset(speech.rec)
                 session.start("")
             elif session.proc:

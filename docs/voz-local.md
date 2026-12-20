@@ -43,16 +43,24 @@ El instalador usa un entorno privado Python 3.12, descarga [Kokoro y sus voces](
 
 | Control | Efecto |
 |---|---|
-| `skydive speakers` | Predeterminado. Compara el micrófono con la voz reproducida y deja pasar tu intervención al detectar una segunda voz. |
-| `skydive headphones` | Mantiene el micrófono abierto y corta la respuesta al detectar voz. Usa auriculares para evitar que Skydive se escuche a sí mismo. |
+| `skydive speakers` | Predeterminado. Mientras suena la respuesta, envía silencio al agente. En auto y phrase sigue escuchando órdenes de parada localmente. |
+| `skydive headphones` | Mantiene el micrófono abierto y permite hablar con el agente mientras suena una respuesta. Usa auriculares para evitar que Skydive se escuche a sí mismo. |
 | `skydive luna`, `skydive alba` y `skydive dora` | Eligen la voz. Luna y Alba son mezclas locales de estilos de Kokoro con pronunciación en español. Dora es la voz anterior. |
 | `skydive voice-off` y `skydive voice-on` | Desactivan o activan la síntesis. Reinicia la sesión tras cambiar de configuración. |
 | **Super + Alt + C** | Interrumpe la voz, vacía la cola y limpia anotaciones. El control del escritorio sigue activo. |
 
-El modelo se precarga al conectar y se libera tras unos 15 segundos en espera local. La voz seleccionada lee en español las respuestas breves y completas que el cliente identifica en el flujo de Freefall. El audio se genera en memoria. Los filtros omiten mensajes truncados, repeticiones recientes, estados, código y posibles secretos. Pueden descartar respuestas válidas o pasar por alto información privada. Puedes interrumpir hablando sin decir una palabra especial. El cliente compara el sonido con la referencia de reproducción en bloques de 40 ms y detiene la voz y su cola al detectar una intervención. Con altavoces ignora los primeros 200 ms de reproducción para evitar que el final del saludo o el eco corten la respuesta. Después exige tres detecciones consecutivas. Con auriculares bastan dos y no hay espera inicial. Conserva dos bloques anteriores en RAM para recuperar el inicio. Puede fallar con ruido, reverberación, volumen bajo o voces de fondo. Interrumpir el audio no garantiza que se detenga una acción de escritorio. Usa **Super + Alt + Esc** para detener el servicio.
+El modelo se precarga al conectar y se libera tras unos 15 segundos en espera local. La voz seleccionada lee en español las respuestas breves y completas que el cliente identifica en el flujo de Freefall. El audio se genera en memoria. Los filtros omiten mensajes truncados, repeticiones recientes, estados, código y posibles secretos. Pueden descartar respuestas válidas o pasar por alto información privada.
 
-Si el reproductor deja de aceptar audio durante 700 ms, el cliente abandona la reproducción. Si el detector deja de responder tres veces seguidas o pasa un segundo sin señales de progreso del reproductor, el micrófono vuelve a enviar audio. En esa situación podría pasar algo de eco. **Super + Alt + C** permite recuperar la entrada sin esperar al final de la frase.
+### Cómo interrumpir
 
-En una prueba aislada con Skydive, micrófono virtual y eco de PipeWire, el cliente reprodujo el saludo, aceptó una interrupción hablada y una cancelación manual, y recibió dos respuestas posteriores en la misma conexión. Una señal de prueba de 2,4 segundos llegó completa a la salida virtual. No se midieron los altavoces físicos.
+En `auto` y `phrase`, di **«para, por favor»** durante la reproducción. También puedes decir «para» y hacer una pausa. Espera a que se calle antes de la siguiente petición si usas altavoces. Vosk intenta reconocer estas órdenes en el propio equipo. Una conversación cercana, el volumen y el eco pueden afectar el reconocimiento. En una prueba con eco, «detente» se transcribió mal. En todos los modos, **Super + Alt + C** silencia la voz y vacía las respuestas pendientes. Usa **Super + Alt + Esc** para detener también el control del escritorio. El modo `live` no carga Vosk y requiere el atajo.
+
+### Lectura y subtítulos
+
+Con la voz habilitada, las etiquetas gráficas nativas se desactivan y el indicador presenta un único subtítulo cuando empieza la reproducción. También se ocultan los dibujos de la capa nativa. Para recuperar las anotaciones originales usa `skydive voice-off` y reinicia la sesión. En `skydive demo` se oculta también el subtítulo.
+
+La cola conserva hasta 64 respuestas pendientes en orden de llegada. Recibir otra respuesta no corta la anterior. Si se llena, descarta la entrada nueva. No hay caducidad por tiempo de espera. Los ruidos por sí solos no cancelan la reproducción. Un fallo del dispositivo puede interrumpirla. Si la salida queda bloqueada durante 700 ms, el cliente abandona esa reproducción. Tras un segundo sin avance se libera la entrada del micrófono.
+
+En un escritorio Wayland aislado se inyectaron cinco mensajes separados por 70 ms. La transcripción de la salida virtual confirmó las cinco frases completas y en orden. También se comprobó con Skydive en modo sandbox y micrófono virtual que respondió al saludo y a dos preguntas en una misma conexión. Las capturas mostraron un solo subtítulo. Estas pruebas no miden la acústica de una habitación real.
 
 En una RTX 1000 Ada, con una respuesta real de Skydive en entorno simulado y salida virtual PipeWire, transcurrieron 175 ms entre recibir «Podemos continuar con los cables» y detectar audio con el modelo precargado. Al conectar con el modelo aún cargando, la misma prueba tardó 2.224 ms. Son mediciones puntuales que excluyen la espera hasta que Skydive responde y la latencia del dispositivo físico. Con voz sintética y sin ruido, Vosk reconoció las nueve frases ensayadas de activación, objetivo, referencia, avance, recuperación y cierre del proyecto.

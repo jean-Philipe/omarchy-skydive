@@ -11,7 +11,7 @@ Controla el escritorio con la voz desde Hyprland. **Super + Alt + V** abre una s
 
 **[Modo opcional de escucha local](docs/voz-local.md)**. Con `./setup-voice` y `skydive auto`, el indicador azul señala la espera local. El atajo conecta directamente, vuelve a espera tras 60 segundos de inactividad y en azul reactiva la conexión. En verde el atajo detiene el servicio. **Super + Alt + Esc** lo apaga en cualquier estado.
 
-**[Respuestas habladas en español](docs/voz-local.md#respuestas-habladas)**. Instala Kokoro con `./setup-tts --cuda` para NVIDIA compatible o `./setup-tts` para CPU. La voz Luna se interrumpe al detectar que hablas. Si usas auriculares, activa `skydive headphones`. **Super + Alt + C** corta la voz en curso.
+**[Respuestas habladas en español](docs/voz-local.md#respuestas-habladas)**. Instala Kokoro con `./setup-tts --cuda` para NVIDIA compatible o `./setup-tts` para CPU. Las respuestas se leen por orden, con un solo subtítulo. En modo automático o con frase de activación, di «para, por favor» para interrumpir. Si usas auriculares, activa `skydive headphones`. **Super + Alt + C** corta la voz en curso.
 
 **[Blender en directo](docs/blender.md)**. El adaptador mejora los atajos con modificadores y ofrece memoria temporal en modo de voz local. Skydive consiguió modelar un puente desde la interfaz de Blender en un ensayo aislado. El resultado sigue siendo una maqueta. Para una sesión sin anotaciones usa `skydive demo`.
 

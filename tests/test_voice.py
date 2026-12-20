@@ -48,32 +48,38 @@ class Voice(unittest.TestCase):
     def test_short_segments(self):
         parts = list(voice.pieces("Hola. " + "Una frase larga " * 30))
         self.assertEqual(parts[0], "Hola.")
-        self.assertLessEqual(max(map(len, parts)), 100)
+        self.assertLessEqual(max(map(len, parts)), 180)
 
-    def test_echo_and_interruption(self):
-        try:
-            import numpy as np
-        except ImportError:
-            self.skipTest("Needs the optional voice environment")
-        rng = np.random.default_rng(18)
-        ref = np.repeat(rng.normal(0, 3500, 4800), 5)
-        samples = ref.astype("<i2").tobytes()
+    def test_five_rapid_replies_play_and_caption_in_order(self):
+        messages = ["Hola, ¿cómo estás?", "Primero.", "Segundo.", "Tercero.", "Cuarto."]
+        shown = []
+        self.player.caption = shown.append
+        for text in messages:
+            self.player.submit(text)
+        with (
+            patch.object(voice, "synth", return_value=b"audio") as synth,
+            patch.object(voice.subprocess, "Popen"),
+            patch.object(self.player, "write_audio"),
+            patch.object(voice.time, "sleep"),
+            patch.object(voice.time, "monotonic", return_value=100000000),
+        ):
+            while not self.player.pending.empty():
+                self.player.play(None, self.player.pending.get())
+        self.assertEqual([call.args[1] for call in synth.call_args_list], messages)
+        self.assertEqual(shown, [part for text in messages for part in (text, None)])
 
-        def block(data):
-            return np.repeat(data, 2).astype("<i2").tobytes()
+    def test_overflow_never_stops_playback(self):
+        self.player.player = Mock()
+        self.player.player.poll.return_value = None
+        for n in range(64):
+            self.assertTrue(self.player.submit(f"Mensaje {n}"))
+        self.assertFalse(self.player.submit("Extra"))
+        self.assertEqual(self.player.pending.get(), (0, "Mensaje 0"))
+        self.player.player.kill.assert_not_called()
 
-        detector = voice.Interruption()
-        detector.reference = samples
-        for i in range(0, 9600, 960):
-            self.assertFalse(detector.detect(block(0.3 * ref[i : i + 960]), 48000))
-        self.assertFalse(detector.detect(bytes(3840), 48000))
-        speech = block(np.repeat(rng.normal(0, 3200, 192), 5))
-        self.assertFalse(detector.detect(speech, 48000))
-        self.assertFalse(detector.detect(speech, 48000))
-        self.assertTrue(detector.detect(speech, 48000))
-        direct = voice.Interruption(headphones=True)
-        self.assertFalse(direct.detect(speech, 48000))
-        self.assertTrue(direct.detect(speech, 48000))
+    def test_no_pause_at_comma_in_short_response(self):
+        phrase = "Hola, vamos a terminar la explicación completa con todas las indicaciones que me diste sobre el puente y las torres."
+        self.assertEqual(list(voice.pieces(phrase)), [phrase])
 
     def test_stalled_player_recovers(self):
         import subprocess
@@ -96,19 +102,51 @@ class Voice(unittest.TestCase):
                 self.player.play(None, self.player.pending.get())
                 self.assertLess(time.monotonic() - start, 2)
             self.assertFalse(self.player.flag.exists())
-            self.assertIsNone(self.player.detector)
+            self.assertIsNone(self.player.player)
             self.assertIsNotNone(child.poll())
         finally:
             child.kill()
             child.wait()
 
-    def test_short_onset_does_not_cancel(self):
-        try:
-            import numpy as np
-        except ImportError:
-            self.skipTest("Needs the optional voice environment")
-        detector = voice.Interruption()
-        pcm = np.repeat(np.arange(192) % 2 * 5000 - 2500, 5).astype("<i2").tobytes()
-        for _ in range(5):
-            self.assertFalse(detector.detect(pcm, 24000))
-        self.assertFalse(detector.detect(bytes(len(pcm)), 24000))
+    def test_explicit_stop_only(self):
+        from files.eco import stop_voice
+
+        self.assertTrue(stop_voice("Para.", True))
+        self.assertTrue(stop_voice("para por favor", False))
+        self.assertTrue(stop_voice("deja de hablar", True))
+        self.assertFalse(stop_voice("para", False))
+        for text in (
+            "Hola",
+            "para cambiar de ventana",
+            "es necesario para",
+            "quiero preguntarte algo",
+            "la reproducción se ha detenido",
+        ):
+            self.assertFalse(stop_voice(text, True))
+
+    def test_cancel_between_queued_replies(self):
+        shown = []
+        self.player.caption = shown.append
+        for message in ("Hola", "Antes", "Después"):
+            self.player.submit(message)
+
+        def stop(*args):
+            self.player.cancel()
+
+        with (
+            patch.object(voice, "synth", return_value=b"audio"),
+            patch.object(voice.subprocess, "Popen"),
+            patch.object(self.player, "write_audio", side_effect=stop),
+        ):
+            self.player.play(None, self.player.pending.get())
+        self.assertTrue(self.player.pending.empty())
+        self.assertFalse(self.player.flag.exists())
+        self.assertEqual(shown, ["Hola", None])
+
+    def test_full_control_pipe_keeps_current_speech_alive(self):
+        speaker = voice.Speaker(self.base)
+        speaker.proc = Mock()
+        speaker.proc.poll.return_value = None
+        speaker.proc.stdin.write.return_value = None
+        self.assertFalse(speaker.send("otra respuesta"))
+        speaker.proc.kill.assert_not_called()
