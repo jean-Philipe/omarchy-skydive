@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Skydive Live (Freefall)
+Comment=Start or stop screen and microphone sharing
+Comment[es]=Iniciar o detener el control por voz y pantalla
+Exec="@HOME@/.local/bin/skydive"
+Icon=@HOME@/.local/share/omarchy-skydive/freefall.png
+Terminal=false
+Categories=Utility;
+Keywords=Skydive;Freefall;ChatGPT;voz;

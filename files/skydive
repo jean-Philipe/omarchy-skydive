@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -eu
+unit=skydive-live.service
+base="$HOME/.local/share/omarchy-skydive"
+pause_opensky() {
+  if [[ -x "$HOME/.local/bin/opensky" ]] && pgrep -u "$UID" -x opensky >/dev/null; then
+    "$HOME/.local/bin/opensky" --stop || :
+  fi
+}
+case "${1:-toggle}" in
+  stop) systemctl --user stop "$unit"; pause_opensky; exit ;;
+  clear) exec systemctl --user kill --kill-whom=main --signal=USR1 "$unit" ;;
+  status) exec systemctl --user status "$unit" --no-pager ;;
+  login) exec "$base/freefall" --login ;;
+  doctor) exec "$base/freefall" --probe ;;
+  test) exec "$base/freefall" --mode sandbox --transport rust --no-mic --no-wake-word --no-hyprland-bindings --timeout 25 ;;
+  toggle)
+    if systemctl --user is-active --quiet "$unit"; then
+      exec systemctl --user stop "$unit"
+    fi ;;
+  start) ;;
+  *) echo "Uso: skydive [start|stop|toggle|clear|status|login|doctor|test]" >&2; exit 2 ;;
+esac
+pause_opensky
+if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED; then
+  notify-send -a Skydive "Micrófono silenciado" "Activa tu micrófono para hablar." || :
+fi
+if ! systemctl --user start "$unit" || ! sleep 1 || ! systemctl --user is-active --quiet "$unit"; then
+  notify-send -a Skydive "No se pudo iniciar" "Ejecuta skydive doctor para revisar tu instalación." || :
+  exit 1
+fi

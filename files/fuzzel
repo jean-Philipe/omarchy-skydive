@@ -1,0 +1,5 @@
+#!/bin/bash
+# Freefall espera que su lanzador permanezca activo al menos 200 ms.
+set -eu
+omarchy-shell omarchy.dock apps
+sleep 0.35

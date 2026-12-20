@@ -1,0 +1,12 @@
+# Seguridad y privacidad
+
+Al iniciar una sesión, Freefall tiene acceso a lo visible en el monitor y al micrófono. Transmite ambos a OpenAI y ejecuta entradas de ratón y teclado con los permisos de tu usuario. Un sitio malicioso puede intentar engañar al modelo. La cuenta consume cuota. El cliente utiliza un protocolo no documentado que puede cambiar. Revisa los [términos de OpenAI](https://openai.com/policies/terms-of-use/) y las reglas de tu organización antes de usarlo.
+
+- Cierra ventanas sensibles antes de activar la sesión. Evita gestores de contraseñas, pagos, operaciones irreversibles y datos de terceros.
+- El contexto pide al modelo que consulte antes de realizar acciones delicadas. Es una instrucción al modelo. No garantiza que se detenga. Las solicitudes explícitas de confirmación que reconoce la interfaz mínima reciben una negativa. Completa esas acciones personalmente.
+- Super + Alt + Esc detiene el servicio y sus procesos. No deshace acciones ya enviadas. Si el indicador se queda inmóvil, usa el atajo o ejecuta `systemctl --user stop skydive-live`.
+- El cliente puede leer tu sesión de Codex. El instalador verifica el SHA-256 de la distribución de Freefall. La integridad del archivo no garantiza la seguridad de su código. El instalador no pide ni copia tokens.
+- La integración descarta la salida de la sesión en systemd. El medidor procesa el audio en memoria y comunica únicamente el volumen por un socket local. No se activa la grabación ni se guardan trazas de sesión. No publiques el resultado completo de `doctor`, datos de tu cuenta, capturas personales ni registros privados.
+- Desinstalar conserva las preferencias y credenciales que gestionan Freefall y Codex. Cierra la sesión por separado si corresponde.
+
+Para reportar una vulnerabilidad, usa **Security → Report a vulnerability** en GitHub. Evita divulgar datos de acceso o instrucciones de explotación en issues públicos.

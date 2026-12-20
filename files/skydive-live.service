@@ -1,0 +1,13 @@
+[Unit]
+Description=Skydive en Omarchy mediante Freefall
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart="%h/.local/share/omarchy-skydive/launch"
+KillMode=control-group
+TimeoutStopSec=2
+Restart=no
+UMask=0077
+StandardOutput=null
+StandardError=null

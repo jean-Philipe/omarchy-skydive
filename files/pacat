@@ -1,0 +1,31 @@
+#!/usr/bin/python
+"""Pass the original PCM through unchanged. Report one byte of volume locally."""
+
+import os
+import socket
+import subprocess
+import sys
+from array import array
+
+args = ["/usr/bin/pacat", *sys.argv[1:]]
+address = os.getenv("SKYDIVE_LEVEL")
+if not address or "--record" not in args or "--format=s16le" not in args:
+    os.execv(args[0], args)
+
+meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+meter.setblocking(False)
+with subprocess.Popen(args, stdout=subprocess.PIPE) as source:
+    try:
+        while data := source.stdout.read(3840):
+            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.flush()
+            samples = array("h", data[: len(data) // 2 * 2])
+            peak = min(255, max(map(abs, samples), default=0) // 32)
+            try:
+                meter.sendto(bytes([peak]), address)
+            except OSError:
+                pass
+    except BrokenPipeError:
+        pass
+    finally:
+        source.terminate()

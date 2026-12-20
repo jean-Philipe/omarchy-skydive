@@ -1,0 +1,263 @@
+#!/usr/bin/python
+"""Install Freefall and its Omarchy integration as the current user."""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+VERSION = "v0.13.3"
+STEM = f"freefall-{VERSION}-linux-x86_64"
+URL = f"https://github.com/colonelpanic8/freefall/releases/download/{VERSION}/{STEM}.tar.gz"
+SHA = "7f4e4f7a64432770e923aab49e7517104c8968b5b105b18623d9a8c21ca94551"
+SOURCE = Path(__file__).resolve().parent / "files"
+HOME = Path.home()
+BASE = HOME / ".local/share/omarchy-skydive"
+STATE = BASE / "install.json"
+BIND = HOME / ".config/hypr/bindings.lua"
+UNIT = HOME / ".config/systemd/user/skydive-live.service"
+APP = HOME / ".local/share/applications/skydive.desktop"
+CLI = HOME / ".local/bin/skydive"
+BEGIN = "-- omarchy-skydive:begin"
+END = "-- omarchy-skydive:end"
+ASSETS = ["freefall", "freefall-rtc", "freefall-wayland", "freefall.png", "LICENSE"]
+FILES = {
+    CLI: "skydive",
+    APP: "skydive.desktop",
+    UNIT: UNIT.name,
+    BASE / "indicator.py": "indicator.py",
+    BASE / "launch": "launch",
+    BASE / "omarchy-bin/fuzzel": "fuzzel",
+    BASE / "omarchy-bin/pacat": "pacat",
+}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def run(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def block():
+    body = (SOURCE / "bindings.lua").read_text().replace("@HOME@", str(HOME))
+    return f"\n{BEGIN}\n{body}{END}\n"
+
+
+def assets(archive):
+    require(digest(archive.read_bytes()) == SHA, "SHA-256 incorrecto")
+    with tarfile.open(archive, "r:gz") as tar:
+        for name in ASSETS:
+            member = tar.getmember(f"{STEM}/{name}")
+            require(member.isfile(), f"Entrada inválida: {name}")
+            yield BASE / name, tar.extractfile(member).read()
+
+
+def payload(archive):
+    result = {}
+    for dest, name in FILES.items():
+        result[dest] = (
+            (SOURCE / name).read_bytes().replace(b"@HOME@", os.fsencode(HOME))
+        )
+    result.update(assets(archive))
+    return result
+
+
+def preflight():
+    require(
+        platform.machine() == "x86_64" and sys.platform == "linux",
+        "Se requiere Linux x86_64",
+    )
+    require(re.fullmatch(r"/[a-zA-Z0-9_./-]+", str(HOME)), "Ruta HOME no compatible")
+    require(os.getuid() != 0, "Ejecuta como usuario normal")
+    for tool in (
+        "hyprctl",
+        "omarchy-shell",
+        "grim",
+        "wtype",
+        "pacat",
+        "wpctl",
+        "systemctl",
+        "pgrep",
+        "notify-send",
+        "curl",
+    ):
+        require(shutil.which(tool), f"Falta {tool}")
+    run(
+        "/usr/bin/python",
+        "-c",
+        "import gi,cairo; gi.require_version('Gtk4LayerShell','1.0'); "
+        "gi.require_version('Gtk','4.0'); from gi.repository import GLibUnix",
+    )
+    require(Path("/usr/lib/libgtk4-layer-shell.so").is_file(), "Falta gtk4-layer-shell")
+    require(
+        BIND.is_file() and not BIND.is_symlink(),
+        f"Se requiere {BIND} como archivo normal",
+    )
+    require(
+        not run("hyprctl", "configerrors"),
+        "Corrige los errores de Hyprland antes de instalar",
+    )
+    run("systemctl", "--user", "show-environment")
+
+
+def atomic(path, data, mode):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(data)
+            tmp.flush()
+            os.chmod(tmp.name, mode)
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def refresh(expected):
+    run("systemctl", "--user", "daemon-reload")
+    run("hyprctl", "reload")
+    import time
+
+    time.sleep(0.6)
+    require(not run("hyprctl", "configerrors"), "Hyprland rechazó los cambios")
+    if expected:
+        require(keys() == {"V", "ESCAPE", "C"}, "No se activaron los atajos")
+
+
+def keys():
+    return {
+        b["key"].upper()
+        for b in json.loads(run("hyprctl", "-j", "binds"))
+        if b["modmask"] == 72 and b["key"].upper() in ("V", "ESCAPE", "C")
+    }
+
+
+def change(remove, archive=None):
+    if not remove:
+        preflight()
+    else:
+        require(BIND.is_file() and not BIND.is_symlink(), "Revisa bindings.lua")
+    text = BIND.read_text()
+    paths = set(FILES) | {BASE / n for n in ASSETS}
+    bind_mode = BIND.stat().st_mode & 0o777
+    for p in paths | {STATE}:
+        require(not p.is_symlink(), f"Enlace existente: {p}")
+    if remove:
+        state = json.loads(STATE.read_text())
+        marker = state["bindings"]
+        require(
+            marker.startswith("\n" + BEGIN + "\n")
+            and marker.endswith(END + "\n")
+            and text.count(marker) == 1,
+            "El bloque Lua cambió. Revisa antes de desinstalar.",
+        )
+        for p in paths:
+            require(
+                digest(p.read_bytes()) == state["hashes"][str(p)],
+                f"Archivo modificado: {p}",
+            )
+        run("systemctl", "--user", "stop", UNIT.name)
+        updated = text.replace(marker, "")
+    else:
+        require(
+            not STATE.exists(),
+            "Ya está instalado. Usa ./manage uninstall antes de reinstalar.",
+        )
+        for p in paths:
+            require(not p.exists(), f"Conflicto, no se sobrescribe {p}")
+        require(
+            not keys() and BEGIN not in text,
+            "Super+Alt+V, Super+Alt+C o Super+Alt+Esc ya está asignado",
+        )
+        with tempfile.TemporaryDirectory(dir=HOME / ".cache") as staging:
+            if not archive:
+                archive = Path(staging) / "release.tar.gz"
+                subprocess.run(
+                    [
+                        "curl",
+                        "--fail",
+                        "--location",
+                        "--proto",
+                        "=https",
+                        "--retry",
+                        "2",
+                        "-o",
+                        str(archive),
+                        URL,
+                    ],
+                    check=True,
+                )
+            data = payload(archive)
+        state = {
+            "bindings": block(),
+            "hashes": {str(p): digest(v) for p, v in data.items()},
+        }
+        data[STATE] = json.dumps(state, indent=2).encode()
+        updated = text + block()
+    saved = {}
+    try:
+        for p in paths | {STATE}:
+            if remove:
+                saved[p] = (p.read_bytes(), p.stat().st_mode & 0o777)
+                p.unlink()
+            else:
+                mode = (
+                    0o755
+                    if p.name in ("skydive", "launch", "fuzzel", "pacat", *ASSETS[:3])
+                    else 0o600
+                )
+                atomic(p, data[p], mode)
+                saved[p] = None
+        require(BIND.read_text() == text, "bindings.lua cambió durante la operación")
+        atomic(BIND, updated.encode(), bind_mode)
+        refresh(not remove)
+    except BaseException:
+        if BIND.read_text() == updated:
+            atomic(BIND, text.encode(), bind_mode)
+        for p, backup in saved.items():
+            if backup is None:
+                p.unlink(missing_ok=True)
+            else:
+                atomic(p, *backup)
+        refresh(False)
+        raise
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["install", "uninstall", "check"])
+    parser.add_argument("--archive", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.action == "check":
+            preflight()
+            print("Dependencias OK. Atajos ocupados:", sorted(keys()))
+        else:
+            (HOME / ".cache").mkdir(exist_ok=True)
+            change(args.action == "uninstall", args.archive)
+            print(
+                "Listo.",
+                "Super+Alt+V inicia la sesión." if args.action == "install" else "",
+            )
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        tarfile.TarError,
+        subprocess.CalledProcessError,
+    ) as error:
+        sys.exit(str(error))
