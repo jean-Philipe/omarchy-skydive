@@ -19,7 +19,7 @@ class Voice(unittest.TestCase):
         self.player.player = Mock()
         self.player.player.poll.return_value = None
         self.player.cancel()
-        self.player.player.terminate.assert_called_once()
+        self.player.player.kill.assert_called_once()
         self.assertTrue(self.player.pending.empty())
         with patch.object(voice, "synth") as synth:
             self.player.play(None, stale)
@@ -32,16 +32,17 @@ class Voice(unittest.TestCase):
             self.player.submit("Hola")
             with (
                 patch.object(voice, "synth", return_value=b"audio"),
-                patch.object(voice.subprocess, "Popen") as player,
+                patch.object(voice.subprocess, "Popen"),
             ):
 
-                def write(data):
+                def write(*args):
                     self.assertEqual(self.player.flag.exists(), not headphones)
-                    return len(data)
 
-                player.return_value.stdin.write.side_effect = write
-                self.player.play(None, self.player.pending.get())
-                player.return_value.stdin.write.assert_called_once()
+                with patch.object(
+                    self.player, "write_audio", side_effect=write
+                ) as writer:
+                    self.player.play(None, self.player.pending.get())
+                    writer.assert_called_once()
             self.assertFalse(self.player.flag.exists())
 
     def test_short_segments(self):
@@ -68,7 +69,46 @@ class Voice(unittest.TestCase):
         self.assertFalse(detector.detect(bytes(3840), 48000))
         speech = block(np.repeat(rng.normal(0, 3200, 192), 5))
         self.assertFalse(detector.detect(speech, 48000))
+        self.assertFalse(detector.detect(speech, 48000))
         self.assertTrue(detector.detect(speech, 48000))
         direct = voice.Interruption(headphones=True)
         self.assertFalse(direct.detect(speech, 48000))
         self.assertTrue(direct.detect(speech, 48000))
+
+    def test_stalled_player_recovers(self):
+        import subprocess
+        import sys
+        import time
+
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(8)"],
+            stdin=subprocess.PIPE,
+            bufsize=0,
+            pipesize=4096,
+        )
+        try:
+            with (
+                patch.object(voice.subprocess, "Popen", return_value=child),
+                patch.object(voice, "synth", return_value=bytes(200000)),
+            ):
+                self.player.submit("Hola")
+                start = time.monotonic()
+                self.player.play(None, self.player.pending.get())
+                self.assertLess(time.monotonic() - start, 2)
+            self.assertFalse(self.player.flag.exists())
+            self.assertIsNone(self.player.detector)
+            self.assertIsNotNone(child.poll())
+        finally:
+            child.kill()
+            child.wait()
+
+    def test_short_onset_does_not_cancel(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("Needs the optional voice environment")
+        detector = voice.Interruption()
+        pcm = np.repeat(np.arange(192) % 2 * 5000 - 2500, 5).astype("<i2").tobytes()
+        for _ in range(5):
+            self.assertFalse(detector.detect(pcm, 24000))
+        self.assertFalse(detector.detect(bytes(len(pcm)), 24000))

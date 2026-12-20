@@ -83,3 +83,27 @@ class Meter(unittest.TestCase):
                 packets, [(48000).to_bytes(4, "little") + b for b in blocks[:4]]
             )
             self.assertEqual(output, bytes(3840) + b"".join(blocks[1:]))
+
+    def test_dead_detector_and_expired_marker_do_not_mute(self):
+        script = (Path(__file__).resolve().parents[1] / "files/pacat").read_text()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            flag = path / "speaking"
+            fake = path / "source"
+            fake.write_text("#!/bin/sh\ncat\n")
+            fake.chmod(0o700)
+            bridge = path / "meter"
+            bridge.write_text(script.replace("/usr/bin/pacat", str(fake)))
+            for stale in (False, True):
+                flag.touch()
+                (path / "interrupted").unlink(missing_ok=True)
+                if stale:
+                    os.utime(flag, (1, 1))
+                pcm = bytes([42]) * 3840 * (1 if stale else 6)
+                out = subprocess.check_output(
+                    ["python", bridge, "--record", "--rate=48000", "--format=s16le"],
+                    env=dict(os.environ, SKYDIVE_LEVEL=d + "/level"),
+                    input=pcm,
+                    timeout=3,
+                )
+                self.assertEqual(out, pcm)

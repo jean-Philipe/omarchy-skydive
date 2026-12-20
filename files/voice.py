@@ -4,6 +4,7 @@ import json
 import os
 import queue
 import re
+import select
 import socket
 import subprocess
 import sys
@@ -71,17 +72,22 @@ class Speaker:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             env=environment(),
-            text=True,
+            bufsize=0,
         )
+        os.set_blocking(self.proc.stdin.fileno(), False)
 
     def send(self, text):
         if not self.proc or self.proc.poll() is not None:
             self.flag.unlink(missing_ok=True)
             return
+        if text is None:
+            # Restore input independently of the synthesis and playback threads.
+            self.flag.with_name("interrupted").touch(mode=0o600)
         try:
-            self.proc.stdin.write(json.dumps(text, ensure_ascii=False) + "\n")
-            self.proc.stdin.flush()
-        except (BrokenPipeError, ValueError):
+            payload = (json.dumps(text, ensure_ascii=False) + "\n").encode()
+            if len(payload) > 4096 or self.proc.stdin.write(payload) != len(payload):
+                self.proc.kill()
+        except (OSError, ValueError):
             self.flag.unlink(missing_ok=True)
 
     def close(self):
@@ -163,6 +169,7 @@ class Interruption:
         self.hits = 0
         self.gain = None
         self.offset = None
+        self.frames = 0
 
     def detect(self, pcm, rate):
         import numpy as np
@@ -221,8 +228,14 @@ class Interruption:
                 speech = corr < 0.38 or (
                     corr < 0.65 and self.gain is not None and gain > 1.65 * self.gain
                 )
+        self.frames += 1
+        # Ignore the tail of the triggering utterance and the speaker attack.
+        # Headphones need no acoustic settling time.
+        if not self.headphones and self.frames <= 5:
+            self.hits = 0
+            return False
         self.hits = self.hits + 1 if speech else 0
-        return self.hits >= 2
+        return self.hits >= (2 if self.headphones else 3)
 
 
 def listen(playback):
@@ -268,7 +281,7 @@ class Playback:
         with self.lock:
             self.generation += 1
             if self.player and self.player.poll() is None:
-                self.player.terminate()
+                self.player.kill()
             while True:
                 try:
                     self.pending.get_nowait()
@@ -287,6 +300,27 @@ class Playback:
             self.cancel()
             self.pending.put_nowait((self.generation, time.monotonic(), text))
 
+    def write_audio(self, player, data, generation, marker):
+        # Never let a stalled audio server pin the input gate.
+        fd = player.stdin.fileno()
+        os.set_blocking(fd, False)
+        view = memoryview(data)
+        heartbeat = 0
+        while view:
+            if generation != self.generation:
+                return
+            if marker.with_name("interrupted").exists():
+                raise InterruptedError("microphone resumed")
+            if not select.select([], [fd], [], 0.7)[1]:
+                raise TimeoutError("audio stalled")
+            written = player.stdin.write(view[:4096])
+            if not written:
+                raise BrokenPipeError
+            view = view[written:]
+            if time.monotonic() >= heartbeat:
+                marker.touch(mode=0o600)
+                heartbeat = time.monotonic() + 0.1
+
     def play(self, model, item):
         generation, when, text = item
         if generation != self.generation or time.monotonic() - when > 8:
@@ -304,7 +338,8 @@ class Playback:
                         self.flag.with_name("interrupted").unlink(missing_ok=True)
                         headphones = (BASE / "headphones").exists()
                         self.detector = Interruption(headphones)
-                        (self.open_flag if headphones else self.flag).touch(mode=0o600)
+                        marker = self.open_flag if headphones else self.flag
+                        marker.touch(mode=0o600)
                         player = self.player = subprocess.Popen(
                             [
                                 "/usr/bin/pacat",
@@ -318,27 +353,30 @@ class Playback:
                             ],
                             stdin=subprocess.PIPE,
                             bufsize=0,
+                            # Bound queued PCM to 85 ms so drain does not cut off a sentence.
+                            pipesize=4096,
                         )
                 self.detector.reference += data
-                view = memoryview(data)
-                while view:
-                    written = player.stdin.write(view)
-                    if not written:
-                        raise BrokenPipeError
-                    view = view[written:]
-        finally:
+                self.write_audio(player, data, generation, marker)
             if player:
                 player.stdin.close()
-                try:
-                    player.wait(timeout=1)
-                except subprocess.TimeoutExpired:
-                    player.kill()
-                    player.wait()
-                time.sleep(0.12)
-            self.detector = None
-            self.open_flag.unlink(missing_ok=True)
-            self.player = None
-            self.flag.unlink(missing_ok=True)
+                player.wait(timeout=0.7)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        finally:
+            try:
+                if player:
+                    if player.poll() is None:
+                        player.kill()
+                    player.stdin.close()
+                    player.wait(timeout=0.3)
+                    if generation == self.generation:
+                        time.sleep(0.12)
+            finally:
+                self.detector = None
+                self.open_flag.unlink(missing_ok=True)
+                self.player = None
+                self.flag.unlink(missing_ok=True)
 
     def run(self):
         try:
@@ -351,7 +389,7 @@ class Playback:
             item = self.pending.get()
             try:
                 self.play(model, item)
-            except (OSError, ValueError, RuntimeError):
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
                 self.flag.unlink(missing_ok=True)
 
 

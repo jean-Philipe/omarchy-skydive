@@ -502,7 +502,11 @@ def main():
     partial = ""
     try:
         while data := source.stdout.read(1280):
-            if speaking.exists() and not interrupted.exists():
+            try:
+                playing = time.time() - speaking.stat().st_mtime < 1
+            except OSError:
+                playing = False
+            if playing and not interrupted.exists():
                 recent = (recent + [data])[-3:]
                 data = bytes(len(data))
             elif recent:

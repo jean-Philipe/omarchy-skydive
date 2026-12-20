@@ -5,6 +5,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from array import array
 
 args = ["/usr/bin/pacat", *sys.argv[1:]]
@@ -23,6 +24,13 @@ if not 8000 <= rate <= 48000:
     os.execv(args[0], args)
 
 
+def fresh(path):
+    try:
+        return time.time() - os.stat(path).st_mtime < 1
+    except OSError:
+        return False
+
+
 def interrupt(data):
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
         client.settimeout(0.03)
@@ -31,19 +39,30 @@ def interrupt(data):
             client.send(rate.to_bytes(4, "little") + data)
             return client.recv(8) == b"yes"
         except OSError:
-            return False
+            return None
 
 
 def stream(source):
     pending = []
     passing = False
+    errors = 0
     while data := source.read(2 * (rate // 25)):
-        talking = os.path.exists(speaking)
-        listening = talking or os.path.exists(headphones)
+        talking = fresh(speaking)
+        listening = talking or fresh(headphones)
         if not listening:
             passing = False
-        if listening and not passing and interrupt(data):
-            passing = True
+            errors = 0
+        elif not passing:
+            answer = interrupt(data)
+            errors = errors + 1 if answer is None else 0
+            passing = (
+                bool(answer)
+                or errors >= 3
+                or os.path.exists(os.path.join(folder, "interrupted"))
+            )
+            if errors == 3:
+                with open(os.path.join(folder, "interrupted"), "ab"):
+                    pass
         # Two buffered blocks preserve the onset of a short interruption.
         if talking and not passing:
             pending.append(data)
