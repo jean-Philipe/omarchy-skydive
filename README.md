@@ -11,7 +11,7 @@ Controla el escritorio con la voz desde Hyprland. **Super + Alt + V** abre una s
 
 **[Modo opcional de escucha local](docs/voz-local.md)**. Con `./setup-voice` y `skydive auto`, el indicador azul señala la espera local. El atajo conecta directamente, vuelve a espera tras 60 segundos de inactividad y en azul reactiva la conexión. En verde el atajo detiene el servicio. **Super + Alt + Esc** lo apaga en cualquier estado.
 
-**[Respuestas habladas en español](docs/voz-local.md#respuestas-habladas)**. Instala Kokoro con `./setup-tts --cuda` para NVIDIA compatible o `./setup-tts` para CPU. Para hablar mientras escuchas usa auriculares y `skydive headphones`. **Super + Alt + C** corta la voz en curso.
+**[Respuestas habladas en español](docs/voz-local.md#respuestas-habladas)**. Instala Kokoro con `./setup-tts --cuda` para NVIDIA compatible o `./setup-tts` para CPU. La voz Luna se interrumpe al detectar que hablas. Si usas auriculares, activa `skydive headphones`. **Super + Alt + C** corta la voz en curso.
 
 **[Blender en directo](docs/blender.md)**. El adaptador mejora los atajos con modificadores y ofrece memoria temporal en modo de voz local. Skydive consiguió modelar un puente desde la interfaz de Blender en un ensayo aislado. El resultado sigue siendo una maqueta. Para una sesión sin anotaciones usa `skydive demo`.
 
@@ -49,7 +49,7 @@ Los comandos cortos requieren `~/.local/bin` en el PATH. En el modo original la 
 ## Qué hace la adaptación
 
 - **Freefall** gestiona la autenticación, WebRTC, la captura con Grim, las anotaciones y el control de teclado y puntero. El contexto en español describe los atajos de Omarchy. Un adaptador privado traduce la solicitud de abrir aplicaciones al panel Apps.
-- **GTK4 y layer-shell** muestran una onda de voz sin tomar el foco. Un adaptador de `pacat` silencia la entrada durante la reproducción por altavoces y entrega al indicador solo un byte de volumen por bloque. Si existe `~/.local/bin/gpu-nvidia`, el lanzador lo utiliza.
+- **GTK4 y layer-shell** muestran una onda de voz sin tomar el foco. Un adaptador de `pacat` filtra el eco durante la reproducción por altavoces y entrega al indicador solo un byte de volumen por bloque. Si existe `~/.local/bin/gpu-nvidia`, el lanzador lo utiliza.
 - **systemd de usuario** gestiona el grupo de procesos. La interfaz mínima solicita borrar los dibujos a los 12 segundos y rechaza las solicitudes explícitas de aprobación que reconoce. Para completar una acción sensible, detén la sesión y hazla personalmente.
 
 ![Prueba aislada de búsqueda y escritura en otra ventana](docs/prueba.png)

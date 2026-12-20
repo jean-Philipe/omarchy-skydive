@@ -4,6 +4,7 @@ import json
 import os
 import queue
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -11,7 +12,11 @@ import time
 from pathlib import Path
 
 BASE = Path.home() / ".local/share/skydive-tts"
-VOICES = ("ef_dora", "em_alex", "em_santa")
+VOICES = ("luna", "alba", "ef_dora", "em_alex", "em_santa")
+STYLES = {
+    "luna": {"af_bella": 0.50, "af_heart": 0.25, "ef_dora": 0.25},
+    "alba": {"af_heart": 0.60, "af_bella": 0.40},
+}
 
 
 def enabled():
@@ -92,6 +97,7 @@ class Speaker:
                 self.proc.wait()
         self.proc = None
         self.flag.unlink(missing_ok=True)
+        self.flag.with_name("headphone-audio").unlink(missing_ok=True)
 
 
 def pieces(text):
@@ -139,15 +145,120 @@ def engine():
 def synth(model, text):
     name = (BASE / "enabled").read_text().strip()
     voice = name if name in VOICES else VOICES[0]
+    if voice in STYLES:
+        voice = sum(model.get_voice_style(k) * v for k, v in STYLES[voice].items())
     audio, rate = model.create(text, voice=voice, speed=1.08, lang="es")
     if rate != 24000 or not len(audio) or len(audio) > rate * 45:
         raise ValueError("audio")
     return (audio.clip(-1, 1) * 32767).astype("<i2").tobytes()
 
 
+class Interruption:
+    """Compare 40 ms of microphone audio to our own recent playback, in memory."""
+
+    def __init__(self, headphones=False):
+        self.headphones = headphones
+        self.reference = b""
+        self.started = time.monotonic()
+        self.hits = 0
+        self.gain = None
+        self.offset = None
+
+    def detect(self, pcm, rate):
+        import numpy as np
+
+        mic = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
+        if rate == 48000:
+            mic = mic[::2]
+            rate = 24000
+        mic -= mic.mean()
+        level = float(np.sqrt(np.mean(mic * mic)))
+        if self.offset is not None:
+            self.offset += 960
+        speech = (
+            level > 300 and np.mean(np.signbit(mic[1:]) != np.signbit(mic[:-1])) < 0.4
+        )
+        if speech and not self.headphones:
+            elapsed = time.monotonic() - self.started
+            first = max(0, int((elapsed - 0.65) * 24000))
+            ref = np.frombuffer(self.reference, dtype="<i2")[
+                first : first + 21600
+            ].astype(np.float32)
+            if rate != 24000:
+                ref = (
+                    np.interp(
+                        np.arange(0, len(ref), 24000 / rate), np.arange(len(ref)), ref
+                    ).astype(np.float32)
+                    if len(ref)
+                    else ref
+                )
+            n = len(mic)
+            if len(ref) >= n:
+                integral = np.cumsum(np.r_[0.0, ref.astype(np.float64) ** 2])
+                energy = np.maximum(integral[n:] - integral[:-n], n * 100**2)
+                scores = np.abs(np.correlate(ref, mic)) / (level * np.sqrt(n * energy))
+                best = int(scores.argmax())
+                if self.offset is not None:
+                    predicted = round((self.offset - first) * rate / 24000)
+                    window = rate // 250
+                    if window < predicted < len(scores) - window:
+                        close = (
+                            predicted
+                            - window
+                            + int(
+                                scores[predicted - window : predicted + window].argmax()
+                            )
+                        )
+                        if scores[best] < 0.66 or scores[close] > 0.42:
+                            best = close
+                corr = float(scores[best])
+                gain = level / np.sqrt(energy[best] / n)
+                if corr > 0.60:
+                    self.offset = first + round(best * 24000 / rate)
+                    self.gain = (
+                        gain if self.gain is None else self.gain * 0.85 + gain * 0.15
+                    )
+                speech = corr < 0.38 or (
+                    corr < 0.65 and self.gain is not None and gain > 1.65 * self.gain
+                )
+        self.hits = self.hits + 1 if speech else 0
+        return self.hits >= 2
+
+
+def listen(playback):
+    path = playback.flag.with_name("interrupt.sock")
+    path.unlink(missing_ok=True)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
+        server.bind(str(path))
+        server.listen(2)
+        while True:
+            conn, _ = server.accept()
+            with conn:
+                conn.settimeout(0.05)
+                try:
+                    packet = conn.recv(8192)
+                    rate = int.from_bytes(packet[:4], "little")
+                    current = playback.detector
+                    interrupt = False
+                    if (
+                        current
+                        and 8000 <= rate <= 48000
+                        and len(packet) == 4 + 2 * (rate // 25)
+                    ):
+                        interrupt = current.detect(packet[4:], rate)
+                        if interrupt and playback.detector is current:
+                            playback.flag.with_name("interrupted").touch(mode=0o600)
+                            playback.cancel()
+                    conn.send(b"yes" if interrupt else b"no")
+                except OSError:
+                    pass
+
+
 class Playback:
     def __init__(self, flag):
         self.flag = flag
+        self.detector = None
+        self.open_flag = flag.with_name("headphone-audio")
         self.generation = 0
         self.pending = queue.Queue(maxsize=3)
         self.player = None
@@ -190,8 +301,10 @@ class Playback:
                     if generation != self.generation:
                         return
                     if not player:
-                        if not (BASE / "headphones").exists():
-                            self.flag.touch(mode=0o600)
+                        self.flag.with_name("interrupted").unlink(missing_ok=True)
+                        headphones = (BASE / "headphones").exists()
+                        self.detector = Interruption(headphones)
+                        (self.open_flag if headphones else self.flag).touch(mode=0o600)
                         player = self.player = subprocess.Popen(
                             [
                                 "/usr/bin/pacat",
@@ -206,6 +319,7 @@ class Playback:
                             stdin=subprocess.PIPE,
                             bufsize=0,
                         )
+                self.detector.reference += data
                 view = memoryview(data)
                 while view:
                     written = player.stdin.write(view)
@@ -221,6 +335,8 @@ class Playback:
                     player.kill()
                     player.wait()
                 time.sleep(0.12)
+            self.detector = None
+            self.open_flag.unlink(missing_ok=True)
             self.player = None
             self.flag.unlink(missing_ok=True)
 
@@ -260,6 +376,7 @@ def main():
         )
         return
     playback = Playback(Path(sys.argv[2]))
+    threading.Thread(target=listen, args=(playback,), daemon=True).start()
     thread = threading.Thread(target=playback.run, daemon=True)
     thread.start()
     try:

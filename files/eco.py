@@ -468,6 +468,8 @@ def main():
     meter.setblocking(False)
     speech = Speech()
     speaking = Path(os.environ["SKYDIVE_LEVEL"]).parent / "speaking"
+    interrupted = speaking.with_name("interrupted")
+    recent = []
     stats = Path(os.environ["XDG_RUNTIME_DIR"]) / "skydive-time"
     start = time.monotonic()
     last_report = -1
@@ -490,15 +492,23 @@ def main():
                 session.send(line.strip())
 
     threading.Thread(target=commands, daemon=True).start()
-    if phrase:
+    # A client update can resume standby without opening a remote session.
+    standby = Path(os.environ["XDG_RUNTIME_DIR"]) / "skydive-local-once"
+    if phrase or standby.is_file():
+        standby.unlink(missing_ok=True)
         emit("local")
     else:
         session.start("")
     partial = ""
     try:
         while data := source.stdout.read(1280):
-            if speaking.exists():
+            if speaking.exists() and not interrupted.exists():
+                recent = (recent + [data])[-3:]
                 data = bytes(len(data))
+            elif recent:
+                if interrupted.exists():
+                    data = b"".join(recent) + data
+                recent = []
             peak = max(map(abs, array("h", data)), default=0)
             try:
                 meter.sendto(bytes([min(255, peak // 32)]), os.environ["SKYDIVE_LEVEL"])

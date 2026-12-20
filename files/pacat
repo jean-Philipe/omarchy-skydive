@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Send silence only during local speaker playback. Never change device settings."""
+"""Pass the onset of an interruption while suppressing local speaker echo."""
 
 import os
 import socket
@@ -13,13 +13,56 @@ if not address or "--record" not in args or "--format=s16le" not in args:
     os.execv(args[0], args)
 
 speaking = os.path.join(os.path.dirname(address), "speaking")
+folder = os.path.dirname(address)
+headphones = os.path.join(folder, "headphone-audio")
+rate = next(
+    (int(arg[7:]) for arg in args if arg.startswith("--rate=") and arg[7:].isdigit()),
+    24000,
+)
+if not 8000 <= rate <= 48000:
+    os.execv(args[0], args)
+
+
+def interrupt(data):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
+        client.settimeout(0.03)
+        try:
+            client.connect(os.path.join(folder, "interrupt.sock"))
+            client.send(rate.to_bytes(4, "little") + data)
+            return client.recv(8) == b"yes"
+        except OSError:
+            return False
+
+
+def stream(source):
+    pending = []
+    passing = False
+    while data := source.read(2 * (rate // 25)):
+        talking = os.path.exists(speaking)
+        listening = talking or os.path.exists(headphones)
+        if not listening:
+            passing = False
+        if listening and not passing and interrupt(data):
+            passing = True
+        # Two buffered blocks preserve the onset of a short interruption.
+        if talking and not passing:
+            pending.append(data)
+            if len(pending) > 2:
+                yield bytes(len(pending.pop(0)))
+            continue
+        for block in pending:
+            yield block if passing else bytes(len(block))
+        pending.clear()
+        yield data
+    for block in pending:
+        yield bytes(len(block))
+
+
 meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 meter.setblocking(False)
 with subprocess.Popen(args, stdout=subprocess.PIPE) as source:
     try:
-        while data := source.stdout.read(3840):
-            if os.path.exists(speaking):
-                data = bytes(len(data))
+        for data in stream(source.stdout):
             sys.stdout.buffer.write(data)
             sys.stdout.buffer.flush()
             samples = array("h", data[: len(data) // 2 * 2])

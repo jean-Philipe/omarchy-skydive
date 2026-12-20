@@ -48,3 +48,27 @@ class Voice(unittest.TestCase):
         parts = list(voice.pieces("Hola. " + "Una frase larga " * 30))
         self.assertEqual(parts[0], "Hola.")
         self.assertLessEqual(max(map(len, parts)), 100)
+
+    def test_echo_and_interruption(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("Needs the optional voice environment")
+        rng = np.random.default_rng(18)
+        ref = np.repeat(rng.normal(0, 3500, 4800), 5)
+        samples = ref.astype("<i2").tobytes()
+
+        def block(data):
+            return np.repeat(data, 2).astype("<i2").tobytes()
+
+        detector = voice.Interruption()
+        detector.reference = samples
+        for i in range(0, 9600, 960):
+            self.assertFalse(detector.detect(block(0.3 * ref[i : i + 960]), 48000))
+        self.assertFalse(detector.detect(bytes(3840), 48000))
+        speech = block(np.repeat(rng.normal(0, 3200, 192), 5))
+        self.assertFalse(detector.detect(speech, 48000))
+        self.assertTrue(detector.detect(speech, 48000))
+        direct = voice.Interruption(headphones=True)
+        self.assertFalse(direct.detect(speech, 48000))
+        self.assertTrue(direct.detect(speech, 48000))
