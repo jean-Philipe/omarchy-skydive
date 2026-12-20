@@ -8,6 +8,17 @@ pause_opensky() {
   fi
 }
 case "${1:-toggle}" in
+  time) cat "$XDG_RUNTIME_DIR/skydive-time"; exit ;;
+  auto|phrase|live)
+    mode="$HOME/.local/share/skydive-es/mode"
+    if [[ "$1" == live ]]; then
+      unlink "$mode" 2>/dev/null || [[ ! -e "$mode" ]]
+    else
+      [[ -f "${mode%/*}/vosk/libvosk.so" ]] || { echo "Ejecuta ./setup-voice primero"; exit 1; }
+      echo "$1" > "$mode"
+    fi
+    echo "Modo $1 para el próximo inicio."
+    exit ;;
   stop) systemctl --user stop "$unit"; pause_opensky; exit ;;
   clear) exec systemctl --user kill --kill-whom=main --signal=USR1 "$unit" ;;
   status) exec systemctl --user status "$unit" --no-pager ;;
@@ -19,7 +30,7 @@ case "${1:-toggle}" in
       exec systemctl --user stop "$unit"
     fi ;;
   start) ;;
-  *) echo "Uso: skydive [start|stop|toggle|clear|status|login|doctor|test]" >&2; exit 2 ;;
+  *) echo "Uso: skydive [start|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time]" >&2; exit 2 ;;
 esac
 pause_opensky
 if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED; then

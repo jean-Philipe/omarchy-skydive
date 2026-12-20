@@ -1,0 +1,48 @@
+#!/usr/bin/python
+"""Install pinned CPU-only Vosk locally. Does not start a service."""
+
+import hashlib
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+root = Path.home() / ".local/share/skydive-es"
+if root.exists():
+    raise SystemExit("Ya existe ~/.local/share/skydive-es")
+root.parent.mkdir(exist_ok=True, parents=True)
+with tempfile.TemporaryDirectory(dir=root.parent) as directory:
+    tmp = Path(directory)
+    for url, digest in [
+        (
+            "https://files.pythonhosted.org/packages/fc/ca/83398cfcd557360a3d7b2d732aee1c5f6999f68618d1645f38d53e14c9ff/vosk-0.3.45-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.whl",
+            "25e025093c4399d7278f543568ed8cc5460ac3a4bf48c23673ace1e25d26619f",
+        ),
+        (
+            "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip",
+            "09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f",
+        ),
+    ]:
+        archive = tmp / "download"
+        with (
+            urllib.request.urlopen(url, timeout=60) as response,
+            archive.open("wb") as out,
+        ):
+            shutil.copyfileobj(response, out)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+            raise SystemExit("SHA-256 incorrecto")
+        with zipfile.ZipFile(archive) as z:
+            for member in z.namelist():
+                if member == "vosk/libvosk.so" or member.startswith(
+                    "vosk-model-small-es-0.42/"
+                ):
+                    z.extract(member, tmp / "voice")
+    config = tmp / "voice/vosk-model-small-es-0.42/conf/model.conf"
+    config.write_text(
+        config.read_text().replace(
+            "rule3.min-trailing-silence=1.0", "rule3.min-trailing-silence=0.65"
+        )
+    )
+    (tmp / "voice").rename(root)
+print("Listo. Usa skydive auto o skydive phrase.")

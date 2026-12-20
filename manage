@@ -34,6 +34,7 @@ FILES = {
     APP: "skydive.desktop",
     UNIT: UNIT.name,
     BASE / "indicator.py": "indicator.py",
+    BASE / "eco.py": "eco.py",
     BASE / "launch": "launch",
     BASE / "omarchy-bin/fuzzel": "fuzzel",
     BASE / "omarchy-bin/pacat": "pacat",
@@ -158,6 +159,8 @@ def change(remove, archive=None):
         require(not p.is_symlink(), f"Enlace existente: {p}")
     if remove:
         state = json.loads(STATE.read_text())
+        if str(BASE / "eco.py") not in state["hashes"]:
+            paths.discard(BASE / "eco.py")
         marker = state["bindings"]
         require(
             marker.startswith("\n" + BEGIN + "\n")

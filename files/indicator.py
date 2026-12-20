@@ -41,6 +41,7 @@ area.set_size_request(68, 36)
 win.set_child(area)
 win.connect("map", lambda w: w.get_surface().set_input_region(cairo.Region()))
 connected = False
+local = False
 last_clear = None
 level = 0.0
 child = None
@@ -61,6 +62,11 @@ def draw(_, cr, w, h):
     cr.stroke()
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
     cr.set_line_width(2.5)
+    if local:
+        cr.set_source_rgb(0.54, 0.72, 1)
+        cr.arc(0, 0, 3 + level * 6, 0, math.tau)
+        cr.fill()
+        return
     if not connected:
         cr.set_source_rgb(1, 0.73, 0.28)
         angle = time.monotonic() * 5
@@ -98,7 +104,7 @@ def tick():
     new = max(min(1, max(0, peak - 12) / 120), level * 0.80)
     if new < 0.01:
         new = 0
-    if new or level or not connected:
+    if new or level or (not connected and not local):
         area.queue_draw()
     level = new
     return True
@@ -125,11 +131,21 @@ def notice(text):
 
 
 def event(kind):
-    global connected, last_clear
-    if kind == "live":
-        connected = True
+    global connected, last_clear, local
+    if kind in ("local", "connecting", "live"):
+        if connected and kind == "live":
+            return
+        local = kind == "local"
+        connected = kind == "live"
+        if last_clear:
+            GLib.source_remove(last_clear)
+            last_clear = None
         area.queue_draw()
-    elif kind == "ink":
+        return
+    if kind == "failed":
+        notice("No se pudo conectar. Se mantiene la escucha local.")
+        return
+    if kind == "ink":
         if last_clear:
             GLib.source_remove(last_clear)
         last_clear = GLib.timeout_add_seconds(12, clear)
@@ -144,7 +160,9 @@ def event(kind):
 
 def watch():
     for line in child.stdout:
-        if "[RTC] connected" in line or "session.created:" in line:
+        if line.startswith("GATE "):
+            GLib.idle_add(event, line.strip()[5:])
+        elif "[RTC] connected" in line or "session.created:" in line:
             GLib.idle_add(event, "live")
         elif line.startswith("[CONFIRM] Type /allow"):
             GLib.idle_add(event, "deny")

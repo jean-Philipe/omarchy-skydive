@@ -9,6 +9,8 @@ Controla el escritorio con la voz desde Hyprland. **Super + Alt + V** abre una s
 > [!WARNING]
 > Durante la sesión se transmiten el monitor seleccionado y el audio del micrófono a OpenAI. El agente puede hacer clic y escribir en aplicaciones con sesiones iniciadas. Cierra ventanas privadas, supervisa las acciones y usa **Super + Alt + Esc** para detenerlo. El micrófono silenciado no detiene la pantalla.
 
+**[Modo opcional de escucha local](docs/voz-local.md)**. Con `./setup-voice` y `skydive auto`, el indicador azul señala la espera local. La conexión remota se inicia ante peticiones reconocidas.
+
 ## Instalación
 
 Probado en Omarchy 4.5 con Hyprland 0.56 y configuración Lua. Se necesitan una sesión gráfica activa, systemd de usuario, PipeWire con compatibilidad PulseAudio y el lanzador de Omarchy. Instala los paquetes que te falten desde Omarchy.
@@ -38,7 +40,7 @@ Ejecuta el instalador con tu usuario. Revisa los archivos antes de instalar. Des
 | `skydive status` | Muestra el estado del servicio |
 | `skydive stop` | Detiene la sesión desde terminal |
 
-Los comandos cortos requieren `~/.local/bin` en el PATH. La escucha es continua durante la sesión activa, sin palabra de activación. El límite local es de 24 horas y el servidor puede cortar antes. Si se pierde la conexión, vuelve a iniciar manualmente. El indicador se anima con el volumen, incluso con ruido ambiental.
+Los comandos cortos requieren `~/.local/bin` en el PATH. En el modo original la escucha es continua durante la sesión activa, sin palabra de activación. El límite local es de 24 horas y el servidor puede cortar antes. Si se pierde la conexión, vuelve a iniciar manualmente. El indicador se anima con el volumen, incluso con ruido ambiental.
 
 ## Qué hace la adaptación
 
