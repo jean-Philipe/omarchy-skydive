@@ -150,3 +150,15 @@ class Voice(unittest.TestCase):
         speaker.proc.stdin.write.return_value = None
         self.assertFalse(speaker.send("otra respuesta"))
         speaker.proc.kill.assert_not_called()
+
+    def test_luna_uses_spanish_voice_and_latin_american_phonemes(self):
+        (self.base / "enabled").write_text("luna")
+        model = Mock()
+        # Stop at the inference boundary so this test needs no optional runtime.
+        model.create.side_effect = RuntimeError("inference")
+        with self.assertRaisesRegex(RuntimeError, "inference"):
+            voice.synth(model, "El cielo azul.")
+        model.create.assert_called_once_with(
+            "El cielo azul.", voice="ef_dora", lang="es-419", speed=1.0
+        )
+        model.get_voice_style.assert_not_called()

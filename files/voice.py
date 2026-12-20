@@ -14,7 +14,6 @@ from pathlib import Path
 BASE = Path.home() / ".local/share/skydive-tts"
 VOICES = ("luna", "alba", "ef_dora", "em_alex", "em_santa")
 STYLES = {
-    "luna": {"af_bella": 0.50, "af_heart": 0.25, "ef_dora": 0.25},
     "alba": {"af_heart": 0.60, "af_bella": 0.40},
 }
 
@@ -172,11 +171,22 @@ def engine():
 def synth(model, text):
     name = (BASE / "enabled").read_text().strip()
     voice = name if name in VOICES else VOICES[0]
-    if voice in STYLES:
+    luna = voice == "luna"
+    if luna:
+        voice = "ef_dora"
+    elif voice in STYLES:
         voice = sum(model.get_voice_style(k) * v for k, v in STYLES[voice].items())
-    audio, rate = model.create(text, voice=voice, speed=1.08, lang="es")
+    audio, rate = model.create(
+        text, voice=voice, speed=1.0 if luna else 1.08, lang="es-419" if luna else "es"
+    )
     if rate != 24000 or not len(audio) or len(audio) > rate * 45:
         raise ValueError("audio")
+    if luna:
+        import numpy as np
+
+        # Raise pitch slightly while retaining the Spanish speaker's intonation.
+        # Synthesize at normal speed so the final tempo stays near 1.08x.
+        audio = np.interp(np.arange(0, len(audio), 1.08), np.arange(len(audio)), audio)
     return (audio.clip(-1, 1) * 32767).astype("<i2").tobytes()
 
 
