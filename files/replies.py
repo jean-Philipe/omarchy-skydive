@@ -74,7 +74,8 @@ def _payload(line):
 class Replies:
     """One instance per reader. Only short-lived fingerprints survive feed()."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, first_reviewed=None):
+        self.first_reviewed = first_reviewed
         self.clock = clock
         self._recent = {}
 
@@ -90,6 +91,13 @@ class Replies:
             if any(unicodedata.category(c).startswith("C") for c in clean):
                 continue
             text = " ".join(clean.split())
+            # A filtered mail label can still supply a fixed progress bit. Never forward its text.
+            if self.first_reviewed and re.search(
+                r"\b(?:revisé|he revisado|ya revisamos|terminé de revisar|comprobé) (?:el primer|un|uno de los) (?:hilos?|mensajes?|correos?)\b",
+                text,
+                re.I,
+            ):
+                self.first_reviewed()
             if (
                 not any(c.isalpha() for c in text)
                 or _UNSAFE.search(text)

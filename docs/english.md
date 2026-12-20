@@ -22,3 +22,11 @@ Review the source first. Run as your regular user inside Omarchy. The installer 
 Run `./manage uninstall` from the checkout to remove managed files and shortcuts. This keeps account data. Issues and pull requests from forks are welcome. Do not post credentials, logs or private screenshots.
 
 For an existing managed 0.13.3 client, stop the service and run `./manage update` after reviewing the changes. See [Blender tests and limitations](blender.md). The live test produced a stylized 3D model. Voice task notes are kept in memory in local listening modes and shared on reconnect. Blender Python runs with your account permissions. Supervise it closely.
+
+## Optional Spanish voice controls
+
+Every connection starts with text output. Stop the client before setup. Run `./setup-voice` for Spanish recognition and task notes, then `skydive auto` to reconnect on demand after idle time. Use `skydive phrase` for standby on startup. In blue standby, the microphone still listens locally. In green, the focused display and microphone are shared.
+
+For spoken answers, install `./setup-tts --cuda` on compatible NVIDIA systems or `./setup-tts` for CPU. Say “háblame por voz” while connected or run `skydive voice-on`. Say “detente” to interrupt this answer or “solo texto” to unload the voice. Use `skydive voice-off` for immediate text mode. These controls do not stop desktop actions.
+
+With recognition installed, “continúa” can recall a short task summary, including some automatically detected review requests. Summaries can be sent to the agent on reconnection and expire after 30 minutes of inactivity. Say “olvida la tarea” to clear the summary or stop the service.

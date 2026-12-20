@@ -18,3 +18,9 @@ La voz local puede mantener un resumen breve de la tarea en RAM y enviarlo al re
 La autorización para ejecutar Python en Blender es una instrucción de comportamiento. No constituye una restricción técnica. Python en Blender dispone de los permisos de tu cuenta. No autorices código de terceros ni trabajes con datos confidenciales. Consulta [los límites de la prueba](docs/blender.md).
 
 El resumen también puede enviarse durante la sesión si pides retomar la tarea o si el agente expresa que perdió el contexto. La voz opcional convierte respuestas recibidas en audio local y puede revelar información a quienes estén cerca. Los filtros son aproximados. Usa auriculares o desactiva la voz en entornos compartidos. El observador de Blender usa un socket del usuario para comparar huellas de texto. Verificar los caracteres no valida la seguridad del script.
+
+## Antes de compartir una incidencia
+
+Usa nombres ficticios y una ventana de prueba. Elimina identificadores de cuenta, rutas personales, texto de correos y metadatos de cualquier adjunto. Nunca adjuntes tu directorio de instalación. Los modelos, las preferencias y las credenciales se gestionan fuera del código fuente.
+
+Cada conexión comienza en texto. Una voz cercana puede activar el reconocimiento. El filtro de eco funciona en el proceso de síntesis y recibe bloques breves del micrófono por un socket Unix dentro del directorio temporal privado del indicador. El reconocimiento general de objetivos puede incluir fragmentos dictados en el resumen. No dictes información confidencial. Los filtros son heurísticos y la petición inicial en espera puede enviarse al agente tal como se reconoció.

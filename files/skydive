@@ -2,13 +2,13 @@
 set -eu
 unit=skydive-live.service
 base="$HOME/.local/share/omarchy-skydive"
-pause_opensky() {
-  if [[ -x "$HOME/.local/bin/opensky" ]] && pgrep -u "$UID" -x opensky >/dev/null; then
-    "$HOME/.local/bin/opensky" --stop || :
-  fi
-}
 case "${1:-toggle}" in
-  voice-on|voice-off|headphones|speakers|luna|alba|dora|f2|f3)
+  voice-off)
+    if systemctl --user is-active --quiet "$unit"; then
+      exec systemctl --user kill --kill-whom=main --signal=USR2 "$unit"
+    fi
+    exit ;;
+  voice-on|headphones|speakers|luna|alba|dora|f2|f3)
     tts="$HOME/.local/share/skydive-tts"
     [[ -x "$tts/venv/bin/python" ]] || { echo "Ejecuta ./setup-tts primero"; exit 1; }
     case "$1" in
@@ -17,12 +17,16 @@ case "${1:-toggle}" in
         echo "$1" > "$tts/enabled" ;;
       luna|alba) echo "$1" > "$tts/enabled" ;;
       dora) echo ef_dora > "$tts/enabled" ;;
-      voice-on) [[ -f "$tts/enabled" ]] || printf '%s\n' luna > "$tts/enabled" ;;
-      voice-off) [[ ! -f "$tts/enabled" ]] || unlink "$tts/enabled" ;;
+      voice-on)
+        [[ -f "$tts/enabled" ]] || echo luna > "$tts/enabled"
+        if ! systemctl --user is-active --quiet "$unit" || [[ -S "$XDG_RUNTIME_DIR/skydive-wake" ]]; then
+          echo "Primero conecta Skydive y espera la onda verde." >&2; exit 1
+        fi
+        exec systemctl --user kill --kill-whom=main --signal=HUP "$unit" ;;
       headphones) touch "$tts/headphones" ;;
       speakers) [[ ! -f "$tts/headphones" ]] || unlink "$tts/headphones" ;;
     esac
-    echo "Voz configurada. Reinicia la sesión para aplicar el cambio."
+    echo "Preferencia guardada. Para escucharla en verde, usa skydive voice-on."
     exit ;;
   blender)
     app=$(command -v blender || :)
@@ -44,7 +48,7 @@ case "${1:-toggle}" in
     fi
     echo "Modo $1 para el próximo inicio."
     exit ;;
-  stop) systemctl --user stop "$unit"; pause_opensky; exit ;;
+  stop) systemctl --user stop "$unit"; exit ;;
   clear) exec systemctl --user kill --kill-whom=main --signal=USR1 "$unit" ;;
   status) exec systemctl --user status "$unit" --no-pager ;;
   login) exec "$base/freefall" --login ;;
@@ -69,7 +73,6 @@ case "${1:-toggle}" in
   start) ;;
   *) echo "Uso: skydive [start|demo|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time|voice-on|voice-off|headphones|speakers|luna|alba|dora|f2|f3|blender]" >&2; exit 2 ;;
 esac
-pause_opensky
 if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED; then
   notify-send -a Skydive "Micrófono silenciado" "Activa tu micrófono para hablar." || :
 fi

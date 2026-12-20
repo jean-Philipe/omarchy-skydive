@@ -15,6 +15,10 @@ import gi
 from replies import Replies
 from voice import Speaker
 
+# A tiny 2D meter shouldn't hold a GPU context throughout silent standby.
+# Scope the renderer to this window, never the agent or an application it launches.
+renderer_env = {k: os.environ.get(k) for k in ("GDK_DISABLE", "GSK_RENDERER")}
+os.environ.update(GSK_RENDERER="cairo", GDK_DISABLE="gl,vulkan")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GLibUnix", "2.0")
@@ -91,6 +95,7 @@ level = 0.0
 child = None
 project = False
 voice_error = False
+voice_active = False
 typing_error = False
 preview = sys.argv[1:] == ["--preview"]
 
@@ -114,6 +119,10 @@ def draw(_, cr, w, h):
     cr.stroke()
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
     cr.set_line_width(2.5)
+    if voice_active:
+        cr.set_source_rgb(1, 0.76, 0.26)
+        cr.arc(spread + 11, -10, 3, 0, math.tau)
+        cr.fill()
     if local:
         cr.set_source_rgb(0.54, 0.72, 1)
         cr.arc(0, 0, 4, 0, math.tau)
@@ -140,7 +149,7 @@ def tick():
     global level, connected, voice_error, typing_error
     if speaker.proc and speaker.proc.poll() is not None and not voice_error:
         voice_error = True
-        speaker.close()
+        silence()
         hide_caption()
         notice("La voz local se detuvo. La sesión sigue disponible.")
     pending = os.path.join(tmp, "typing-active")
@@ -200,8 +209,15 @@ def notice(text):
 
 def event(kind):
     global connected, last_clear, local, project
+    if kind == "voice_on":
+        enable_voice()
+        return
+    if kind == "voice_off":
+        silence()
+        return
     if kind == "stop_voice":
-        interrupt()
+        if voice_active:
+            interrupt()
         return
     if kind in ("project_on", "project_off"):
         project = kind == "project_on"
@@ -214,10 +230,7 @@ def event(kind):
         connected = kind == "live"
         if local:
             hide_caption()
-            speaker.send(None)
-            GLib.timeout_add_seconds(15, release_voice)
-        elif not voice_error:
-            start_voice()
+            silence()
         if last_clear:
             GLib.source_remove(last_clear)
             last_clear = None
@@ -239,22 +252,33 @@ def event(kind):
         loop.quit()
 
 
-def start_voice():
-    global voice_error
-    if speaker.start() is False:
-        voice_error = True
-        notice("No se pudo cargar la voz local. La sesión sigue disponible.")
+def enable_voice():
+    global voice_active, voice_error
+    if not connected or voice_active:
+        return True
+    voice_error = False
+    speaker.start()
+    voice_active = bool(speaker.proc and speaker.proc.poll() is None)
+    area.queue_draw()
+    if not voice_active:
+        notice("Voz no disponible. Revisa la instalación local de voz.")
+    return True
 
 
-def release_voice():
-    if local:
+def silence():
+    global voice_active
+    voice_active = False
+    if speaker.proc:
+        speaker.send(None)
         speaker.close()
-    return False
+    hide_caption()
+    area.queue_draw()
+    return True
 
 
 def speak(text):
     if connected:
-        if speaker.proc and speaker.proc.poll() is None:
+        if voice_active and speaker.proc and speaker.proc.poll() is None:
             speaker.send(text)
         elif os.getenv("SKYDIVE_CAPTIONS"):
             caption(text)
@@ -300,12 +324,17 @@ with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as tmp:
     meter.bind(tmp + "/level")
     meter.setblocking(False)
     GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, interrupt)
+    GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, silence)
+    GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, enable_voice)
     GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     win.present()
+    for key, value in renderer_env.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
     started = time.monotonic()
     if not preview:
-        if not os.getenv("SKYDIVE_PHRASE"):
-            start_voice()
         child = subprocess.Popen(
             sys.argv[1:],
             env=dict(os.environ, SKYDIVE_LEVEL=tmp + "/level"),

@@ -5,6 +5,7 @@ import os
 import queue
 import re
 import select
+import socket
 import subprocess
 import sys
 import threading
@@ -19,7 +20,9 @@ STYLES = {
 
 
 def enabled():
-    return (BASE / "venv/bin/python").is_file() and (BASE / "enabled").is_file()
+    return (BASE / "venv/bin/python").is_file() and (
+        BASE / "kokoro-v1.0.onnx"
+    ).is_file()
 
 
 def environment():
@@ -179,8 +182,16 @@ def sample_rate(model):
     return model.sample_rate if isinstance(model, Supertonic) else 24000
 
 
+def selected_voice():
+    # Older clients deleted the preference when muting.
+    try:
+        return (BASE / "enabled").read_text().strip()
+    except FileNotFoundError:
+        return "luna"
+
+
 def engine():
-    name = (BASE / "enabled").read_text().strip()
+    name = selected_voice()
     if name in ("f2", "f3"):
         return Supertonic(name)
 
@@ -212,7 +223,7 @@ def engine():
 
 
 def kokoro_audio(model, text):
-    name = (BASE / "enabled").read_text().strip()
+    name = selected_voice()
     voice = name if name in VOICES else VOICES[0]
     luna = voice == "luna"
     if luna:
@@ -238,10 +249,79 @@ def synth(model, text):
     return (audio.clip(-1, 1) * 32767).astype("<i2").tobytes()
 
 
+class Echo:
+    """Compare microphone blocks only with our own PCM, in the optional TTS process."""
+
+    def __init__(self, flag):
+        self.path = str(flag.with_name("echo.sock"))
+        self.reference = None
+
+    def track(self, data, rate):
+        import numpy as np
+
+        pcm = np.frombuffer(data, dtype="<i2")
+        self.reference = (
+            time.monotonic(),
+            np.interp(
+                np.arange(0, len(pcm), rate / 16000), np.arange(len(pcm)), pcm
+            ).astype(np.float32),
+        )
+
+    def clean(self, data):
+        import numpy as np
+
+        ref = self.reference
+        if ref is None:
+            return data
+        start, pcm = ref
+        offset = int((time.monotonic() - start) * 16000)
+        window = pcm[max(0, offset - 12800) : offset + 3200]
+        mic = np.frombuffer(data, dtype="<i2").astype(np.float32)
+        n = len(mic)
+        if len(window) < n or not n:
+            return data
+        dots = np.correlate(window, mic)
+        sums = np.cumsum(np.r_[0.0, window * window], dtype=np.float64)
+        power = sums[n:] - sums[:-n] + 1
+        score = dots**2 / (power * (float(mic @ mic) + 1))
+        i = int(score.argmax())
+        gain = dots[i] / power[i]
+        # Unrelated speech must pass through. Correlation alone never triggers a stop.
+        if score[i] < 0.10 or abs(gain) > 1.5:
+            return data
+        if score[i] > 0.88:
+            return bytes(len(data))
+        return (
+            np.clip(mic - gain * window[i : i + n], -32768, 32767)
+            .astype("<i2")
+            .tobytes()
+        )
+
+    def serve(self):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
+            try:
+                Path(self.path).unlink(missing_ok=True)
+                server.bind(self.path)
+                server.listen(1)
+            except OSError:
+                return
+            while True:
+                conn, _ = server.accept()
+                with conn:
+                    try:
+                        conn.settimeout(0.02)
+                        data = conn.recv(1280)
+                        if len(data) == 1280:
+                            conn.sendall(self.clean(data))
+                    except OSError:
+                        pass
+
+
 class Playback:
     def __init__(self, flag, caption=None):
         self.caption = caption
         self.flag = flag
+        self.echo = None
         self.open_flag = flag.with_name("headphone-audio")
         self.generation = 0
         self.pending = queue.Queue(maxsize=64)
@@ -330,6 +410,8 @@ class Playback:
                         )
                         if self.caption:
                             self.caption(text)
+                if self.echo and not headphones:
+                    self.echo.track(data, sample_rate(model))
                 expected_end = max(time.monotonic(), expected_end) + len(data) / (
                     2 * sample_rate(model)
                 )
@@ -363,6 +445,8 @@ class Playback:
             finally:
                 if self.caption and player:
                     self.caption(None)
+                if self.echo:
+                    self.echo.reference = None
                 self.open_flag.unlink(missing_ok=True)
                 self.player = None
                 self.flag.unlink(missing_ok=True)
@@ -407,6 +491,8 @@ def main():
         print("caption " + json.dumps(text), flush=True)
 
     playback = Playback(Path(sys.argv[2]), caption)
+    playback.echo = Echo(playback.flag)
+    threading.Thread(target=playback.echo.serve, daemon=True).start()
     thread = threading.Thread(target=playback.run, daemon=True)
     thread.start()
     try:

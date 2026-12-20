@@ -1,6 +1,6 @@
 # Omarchy Skydive
 
-Controla el escritorio con la voz desde Hyprland. **Super + Alt + V** abre una sesión de Skydive mediante [Freefall](https://github.com/colonelpanic8/freefall). Un pequeño indicador aparece abajo, reacciona al volumen del micrófono y deja pasar los clics. El mismo atajo cierra la sesión.
+**Habla con tu escritorio. Recibe la respuesta por escrito.** Pulsa **Super + Alt + V**, espera la onda verde y pide «abre Wikipedia y busca el sistema solar». Puedes ver al agente mover el puntero, escribir y cambiar de ventana. **Super + Alt + Esc** detiene la sesión completa.
 
 [English instructions](docs/english.md) · [Pruebas y límites](docs/validacion.md) · [Seguridad](SECURITY.md) · [Contribuir](CONTRIBUTING.md)
 
@@ -9,9 +9,17 @@ Controla el escritorio con la voz desde Hyprland. **Super + Alt + V** abre una s
 > [!WARNING]
 > Durante la sesión se transmiten el monitor seleccionado y el audio del micrófono a OpenAI. El agente puede hacer clic y escribir en aplicaciones con sesiones iniciadas. Cierra ventanas privadas, supervisa las acciones y usa **Super + Alt + Esc** para detenerlo. El micrófono silenciado no detiene la pantalla.
 
-**[Modo opcional de escucha local](docs/voz-local.md)**. Con `./setup-voice` y `skydive auto`, el indicador azul señala la espera local. El atajo conecta directamente, vuelve a espera tras 60 segundos de inactividad y en azul reactiva la conexión. En verde el atajo detiene el servicio. **Super + Alt + Esc** lo apaga en cualquier estado.
+## Elige cómo usarlo
 
-**[Respuestas habladas en español](docs/voz-local.md#respuestas-habladas)**. Instala Kokoro con `./setup-tts --cuda` para NVIDIA compatible o `./setup-tts` para CPU. Las respuestas se leen por orden, con un solo subtítulo. En modo automático o con frase de activación, di «para, por favor» para interrumpir. Si usas auriculares, activa `skydive headphones`. **Super + Alt + C** corta la voz en curso.
+| Si quieres… | Prepara una vez | Durante la sesión |
+|---|---|---|
+| Trabajar en silencio | Instalación básica | Cada conexión empieza con respuestas en texto |
+| Volver a la escucha local tras una pausa | `./setup-voice` y `skydive auto` | En azul, pulsa el atajo para reconectar. En verde, el atajo detiene el servicio |
+| Exigir una frase en espera | `./setup-voice` y `skydive phrase` | Di «oye asistente» y espera el verde |
+| Oír respuestas cuando las pidas | Instala [reconocimiento y síntesis](docs/voz-local.md#respuestas-habladas) | En verde di «háblame por voz». «Detente» corta la lectura. «Solo texto» apaga la voz |
+| Retomar una tarea | Instala `./setup-voice` | Di «modo proyecto», concreta el objetivo y más adelante di «continúa». «Olvida la tarea» borra el resumen |
+
+El modo de respuesta y el micrófono son independientes. **En la oficina**, deja la salida en texto. Con síntesis instalada, `skydive voice-off` vuelve al texto sin hablar. Si necesitas garantizar silencio ante conversaciones cercanas, mantén silenciada la salida de audio del equipo.
 
 **[Blender en directo](docs/blender.md)**. El adaptador mejora los atajos con modificadores y ofrece memoria temporal en modo de voz local. Skydive consiguió modelar un puente desde la interfaz de Blender en un ensayo aislado. El resultado sigue siendo una maqueta. Para una sesión sin anotaciones usa `skydive demo`.
 
@@ -40,11 +48,15 @@ Ejecuta el instalador con tu usuario. Revisa los archivos antes de instalar. Des
 |---|---|
 | Super + Alt + V o «Skydive Live» en Apps | Inicia o cierra la sesión |
 | Super + Alt + C | Corta la voz y limpia las anotaciones sin desconectar |
-| Super + Alt + Esc | Detiene el servicio y solicita parar Opensky si está en uso |
+| Super + Alt + Esc | Detiene Skydive y borra el resumen temporal |
 | `skydive status` | Muestra el estado del servicio |
 | `skydive stop` | Detiene la sesión desde terminal |
 
-Los comandos cortos requieren `~/.local/bin` en el PATH. En el modo original la escucha es continua durante la sesión activa, sin palabra de activación. El límite local es de 24 horas y el servidor puede cortar antes. Si se pierde la conexión, vuelve a iniciar manualmente. El indicador se anima con el volumen, incluso con ruido ambiental.
+Los comandos cortos requieren `~/.local/bin` en el PATH. En el modo original la escucha es continua durante la sesión activa, sin palabra de activación. El límite local es de 24 horas y el servidor puede cortar antes. Si se pierde la conexión, revisa el indicador antes de volver a iniciar. El indicador se anima con el volumen, incluso con ruido ambiental.
+
+## Prueba «continúa» sin abrir tu correo
+
+Abre una lista de tres conversaciones ficticias en una ventana de prueba. Pide «revisa los correos de hoy y dime si me queda alguno por responder». El borde violeta indica que hay un resumen local. Si la revisión se detiene, di «continúa». Comprueba que vuelva a la lista y que indique qué hilos pudo verificar. El resumen puede conservar el propósito de la revisión y una señal de avance. La cobertura depende de lo que el agente vea y haga. [Consulta los límites de la memoria](docs/voz-local.md#retomar-una-tarea).
 
 ## Qué hace la adaptación
 

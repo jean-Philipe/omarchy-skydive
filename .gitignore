@@ -7,3 +7,19 @@ __pycache__/
 *.tar.gz
 
 /.studio/
+.venv/
+.cache/
+.local/
+*.onnx
+*.safetensors
+*.blend*
+*.pcm
+*.ogg
+*.flac
+*.webm
+*.mp4
+*.pem
+*.key
+auth.json
+credentials.json
+*.sock

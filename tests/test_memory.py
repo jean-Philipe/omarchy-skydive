@@ -123,3 +123,56 @@ class Project(unittest.TestCase):
                 for call in self.proc.stdin.write.call_args_list
             )
         )
+
+    def test_mail_resume_after_first_thread(self):
+        self.s.observe("Ve a mi correo")
+        self.s.observe("Revisa si se me olvidó responder algo")
+        self.s.events.put((self.proc, "first-reviewed"))
+        self.s.tick()
+        self.s.observe("continúa")
+        self.s.observe("continúa")
+        self.assertEqual(self.proc.stdin.write.call_count, 2)
+        note = self.proc.stdin.write.call_args.args[0]
+        for expected in (
+            "Correo",
+            "esperan mi respuesta",
+            "un hilo",
+            "solo lectura",
+            "restantes",
+        ):
+            self.assertIn(expected, note)
+        self.assertNotIn("de prueba", note)
+
+    def test_mail_notes_are_abstract_and_bounded(self):
+        self.s.observe(
+            "Revisa solo los correos de ejemplo@example.org de hoy sobre el presupuesto y dime si falta responder"
+        )
+        self.s.observe("falta confirmar la cifra privada")
+        self.s.close()
+        self.connect("continúa")
+        self.proc.stdin.write.assert_called_once()
+        note = self.proc.stdin.write.call_args.args[0]
+        for forbidden in ("example", "presupuesto", "privada"):
+            self.assertNotIn(forbidden, note)
+        for expected in ("hoy", "No ampliar", "Petición actual"):
+            self.assertIn(expected, note)
+        self.s.observe("olvida la tarea")
+        self.assertFalse(self.s.task.active())
+
+    def test_wake_requires_an_active_task_or_invocation(self):
+        self.assertIsNone(intent("continúa"))
+        self.assertIsNone(intent("continúa", "oye asistente", True))
+        self.assertEqual(intent("continúa", active=True), ("remote", "continúa"))
+        self.assertEqual(intent("revisa mi correo")[0], "remote")
+
+    def test_split_hint_expires(self):
+        self.s.observe("abre mi correo")
+        self.now = 36
+        self.s.observe("mira si falta responder")
+        self.assertFalse(self.s.task.active())
+
+    def test_review_can_be_replaced(self):
+        self.s.observe("revisa mi correo")
+        self.s.observe("compara las dos ventanas")
+        self.assertNotIn("Correo", self.s.task.brief())
+        self.assertIn("ventanas", self.s.task.brief())

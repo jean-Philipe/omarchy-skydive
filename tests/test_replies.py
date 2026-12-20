@@ -106,3 +106,15 @@ class ReplyTests(unittest.TestCase):
         self.assertIsNone(self.read(PREFIX + payload[:500]))
         self.assertIsNone(self.read(payload[500:]))
         self.assertEqual(self.read(LABEL + "Hola"), "Hola")
+
+
+class MailProgress(unittest.TestCase):
+    def test_filtered_label_only_sets_flag(self):
+        events = []
+        replies = Replies(first_reviewed=lambda: events.append(True))
+        self.assertIsNone(
+            replies.feed(LABEL + "Revisé el primer correo de ejemplo@example.org.")
+        )
+        self.assertEqual(events, [True])
+        self.assertIsNone(replies.feed(packet("Revisé el primer correo", op="delta")))
+        self.assertEqual(events, [True])

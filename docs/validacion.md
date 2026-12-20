@@ -32,3 +32,14 @@ Cada aplicación confirmó sus cambios de texto y el formulario confirmó la bú
 Para repetir la prueba básica usa `skydive test`. Para evaluar otra tarea utiliza un entorno de prueba sin datos personales, prepara dos ventanas como las descritas y comprueba por separado el texto escrito, el cambio de foco y la desaparición de las anotaciones. No uses una cuenta con permisos de producción en pruebas.
 
 No se ha establecido paridad con la velocidad, todas las funciones ni las protecciones de los clientes oficiales. La prueba completa de dos aplicaciones usó X11 virtual. Queda por validar esa misma secuencia de extremo a extremo con micrófono físico y ventanas Wayland nativas. No se probaron sesiones de 24 horas, todos los navegadores, pantallas múltiples ni acciones con consecuencias externas.
+
+## Texto por defecto, interrupción y continuidad
+
+En un escritorio Wayland aislado con Sway, PipeWire virtual, Vosk y Supertonic F2 se usó un emisor de etiquetas simulado en lugar de la cuenta remota. El indicador, el reconocedor, la síntesis y la salida de audio eran reales. La prueba inyectó voz sintética por el micrófono virtual y devolvió la salida al micrófono con retardo.
+
+1. Al iniciar y recibir la primera etiqueta, la salida permaneció en cero y el sintetizador seguía cerrado.
+2. «Háblame por voz» inició el proceso con acceso a la GPU. Se midió audio durante una respuesta larga. «Detente» devolvió la salida a cero y la respuesta siguiente volvió a sonar.
+3. «Para de hablar con voz» terminó el proceso. Los controles por señal también permitieron volver a cargarlo y descargarlo. El indicador por sí solo mantuvo cero descriptores de dispositivos gráficos en esta prueba.
+4. Se inyectó una orden de revisión de correo, una respuesta ficticia sobre el primer hilo y «continúa». La entrada del agente recibió el objetivo, una señal de avance y los límites de la revisión. No se accedió a una bandeja real ni se evaluó la cobertura de un agente remoto.
+
+En una pasada separada con PCM mono a 16 kHz se detectaron 22 de 24 variantes sintéticas de «detente» entre 680 y 1320 ms desde el inicio de la muestra. No hubo interrupciones en 72 muestras de control. En 12 muestras para desactivar la voz se detectaron 10. Son ejemplos de desarrollo sin validación estadística. La prueba no mide el reconocimiento de una persona real en su habitación. Usa **Super + Alt + C** si una orden de parada falla.
