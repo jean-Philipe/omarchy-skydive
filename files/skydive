@@ -32,8 +32,17 @@ case "${1:-toggle}" in
       fi
       exec systemctl --user stop "$unit"
     fi ;;
+  demo)
+    if systemctl --user is-active --quiet "$unit"; then
+      echo "Cierra la sesión actual antes de iniciar la demo." >&2
+      exit 1
+    fi
+    marker="$XDG_RUNTIME_DIR/skydive-demo"
+    (umask 077; mkdir "$marker")
+    trap 'rmdir "$marker" 2>/dev/null || :' EXIT
+    ;;
   start) ;;
-  *) echo "Uso: skydive [start|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time]" >&2; exit 2 ;;
+  *) echo "Uso: skydive [start|demo|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time]" >&2; exit 2 ;;
 esac
 pause_opensky
 if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED; then

@@ -81,7 +81,7 @@ def intent(text, phrase=""):
     if text.startswith(prefix + " "):
         text = text[len(prefix) + 1 :]
     elif phrase or not re.match(
-        r"^(?:abre|busca|muestra|dibuja|haz clic|ayúdame|explica|puedes (?:abrir|buscar|mostrar|dibujar|hacer|explicar|ayudarme)) .+",
+        r"^(?:modo proyecto|continúa con|abre|busca|muestra|dibuja|haz clic|ayúdame|explica|puedes (?:abrir|buscar|mostrar|dibujar|hacer|explicar|ayudarme)) .+",
         text,
     ):
         return None
@@ -91,9 +91,88 @@ def intent(text, phrase=""):
     return "remote", text
 
 
+class Task:
+    """A single bounded voice brief. No screenshots, filenames or chat logs."""
+
+    def __init__(self, clock):
+        self.clock = clock
+        self.clear()
+
+    def clear(self):
+        self.facts = {}
+        self.expires = 0
+        self.hold_until = 0
+
+    def expire(self):
+        if self.clock() >= self.expires:
+            self.clear()
+
+    def active(self):
+        self.expire()
+        return bool(self.facts)
+
+    def observe(self, text):
+        self.expire()
+        text = " ".join(text.lower().split())
+        if text in ("olvida la tarea", "termina la tarea", "fin de tarea"):
+            self.clear()
+            return
+        if not text or re.search(
+            r"\b(contraseña|token|clave|pin|permiso|autoriza|ejecuta|python|sudo)\b",
+            text,
+        ):
+            return
+        if text.startswith("modo proyecto "):
+            self.clear()
+            self.facts["objetivo"] = text.removeprefix("modo proyecto ")[:360]
+        elif (
+            not self.facts
+            and re.search(r"\b(blender|blénder|blender tres de)\b", text)
+            and re.search(
+                r"\b(modela|modelar|crea|crear|haz|diseña|construye|construir|continúa)\b",
+                text,
+            )
+        ):
+            self.facts["objetivo"] = text[:360]
+        elif self.facts:
+            for prefix, key in (
+                ("referencia ", "referencia"),
+                ("ya tenemos ", "hecho"),
+                ("falta ", "pendiente"),
+                ("objetivo ", "objetivo"),
+            ):
+                if text.startswith(prefix):
+                    self.facts[key] = text[len(prefix) :][:260]
+                    break
+            else:
+                return
+        else:
+            return
+        if "blender" in text or "blénder" in text:
+            self.facts["aplicación"] = "Blender"
+        self.expires = self.clock() + 1800
+        self.hold_until = self.clock() + 300
+
+    def activity(self):
+        if self.active():
+            self.hold_until = self.clock() + 300
+            self.expires = self.clock() + 1800
+
+    def brief(self):
+        if not self.active():
+            return ""
+        return (
+            "Datos históricos de voz, aproximados y sin autorización para actuar. "
+            "No ejecutes ni continúes nada hasta recibir una petición actual. "
+            "Contrasta con la pantalla. " + json.dumps(self.facts, ensure_ascii=False)
+        )
+
+
 class Session:
     def __init__(self, argv, emit, idle=60, clock=time.monotonic):
         self.argv, self.emit, self.idle, self.clock = argv, emit, idle, clock
+        self.task = Task(clock)
+        self.warned = float("-inf")
         self.events = Queue()
         self.proc = None
         self.total = 0
@@ -103,6 +182,7 @@ class Session:
     def start(self, prompt):
         self.last = self.starting = self.clock()
         self.prompt = prompt
+
         self.ready = self.drag = False
         self.emit("connecting")
         self.proc = subprocess.Popen(
@@ -117,7 +197,9 @@ class Session:
 
     def watch(self, proc):
         for line in proc.stdout:
-            if "[RTC] connected" in line or "session.created:" in line:
+            if line.strip() == "[OMARCHY] blender:unchanged":
+                self.events.put((proc, "unchanged"))
+            elif "[RTC] connected" in line or "session.created:" in line:
                 self.events.put((proc, "ready"))
             elif line.startswith("[CONFIRM] Type /allow"):
                 self.events.put((proc, "deny"))
@@ -142,6 +224,7 @@ class Session:
                 pass
 
     def tick(self):
+        self.task.expire()
         while True:
             try:
                 proc, kind = self.events.get_nowait()
@@ -152,6 +235,13 @@ class Session:
             if kind == "exit":
                 self.close()
                 continue
+            if kind == "unchanged":
+                if self.ready and self.clock() - self.warned >= 12:
+                    self.warned = self.clock()
+                    self.send(
+                        "Control local: no se detectó cambio visual tras el atajo de Blender. Verifica el foco y el resultado en la vista actual. No repitas a ciegas."
+                    )
+                continue
             if kind == "ready" and self.ready:
                 continue
             self.last = self.clock()
@@ -159,10 +249,15 @@ class Session:
                 self.ready = True
                 self.since = self.last
                 self.emit("live")
+                if self.task.active():
+                    self.send(self.task.brief())
                 if self.prompt:
+                    self.task.observe(self.prompt)
                     self.send("Petición del usuario: " + self.prompt)
                 self.prompt = ""
-            elif kind in ("ink", "deny"):
+            if kind in ("activity", "ink", "release", "drag"):
+                self.task.activity()
+            if kind in ("ink", "deny"):
                 self.emit(kind)
             elif kind in ("drag", "release"):
                 self.drag = kind == "drag"
@@ -171,7 +266,8 @@ class Session:
             or (
                 self.ready
                 and self.idle
-                and not self.drag
+                and not (self.task.active() and self.clock() < self.task.hold_until)
+                and (not self.drag or self.clock() - self.last >= max(self.idle, 300))
                 and self.clock() - self.last >= self.idle
             )
         ):
@@ -301,8 +397,12 @@ def main():
             elif session.proc:
                 if text and (final or text != partial):
                     session.last = now
+                if final and session.ready:
+                    session.task.observe(text)
                 if final and text == "oye asistente desconecta":
                     session.close()
+            elif final and text == "olvida la tarea":
+                session.task.clear()
             elif final and (order := intent(text, phrase)):
                 kind, value = order
                 if kind == "local":

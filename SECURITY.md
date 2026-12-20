@@ -10,3 +10,9 @@ Al iniciar una sesión, Freefall tiene acceso a lo visible en el monitor y al mi
 - Desinstalar conserva las preferencias y credenciales que gestionan Freefall y Codex. Cierra la sesión por separado si corresponde.
 
 Para reportar una vulnerabilidad, usa **Security → Report a vulnerability** en GitHub. Evita divulgar datos de acceso o instrucciones de explotación en issues públicos.
+
+### Blender y memoria
+
+La voz local puede mantener un resumen breve de la tarea en RAM y enviarlo al reconectar. No dictes secretos. Cierra el servicio para eliminar el resumen. La comprobación de ciertos atajos usa capturas pequeñas en memoria sin guardar imágenes. La escucha local puede confundir una voz externa con una orden.
+
+La autorización para ejecutar Python en Blender es una instrucción de comportamiento. No constituye una restricción técnica. Python en Blender dispone de los permisos de tu cuenta. No autorices código de terceros ni trabajes con datos confidenciales. Consulta [los límites de la prueba](docs/blender.md).

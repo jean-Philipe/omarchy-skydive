@@ -17,7 +17,7 @@ Los cambios de modo se aplican al próximo inicio con **Super + Alt + V**. **Sup
 
 **Ámbar** indica inicio o conexión. Al detectar otra petición compatible, el cliente inicia Freefall, entrega el texto reconocido por su entrada estándar y comparte pantalla enfocada y micrófono. Para una orden compleja puedes decir «oye asistente», esperar la **onda verde** y hablar con naturalidad. Durante la conexión se transmite el audio continuamente, incluso en modo con frase.
 
-Tras 60 segundos sin voz reconocida, órdenes de escritorio, tinta o respuestas detectadas, el cliente solicita desconexión y vuelve al punto azul. Espera si hay un arrastre pendiente. Una espera silenciosa prolongada podría superar el umbral. Un evento de liberación perdido podría alargar la conexión. Di «oye asistente desconecta» para volver a la espera. Si falla la detección, Super + Alt + Esc apaga todo. El planificador se fuerza apagado y se conservan 10 FPS. No se ha medido ahorro por variar los FPS.
+Tras 60 segundos sin voz reconocida, órdenes de escritorio, tinta o respuestas detectadas, el cliente solicita desconexión y vuelve al punto azul. Espera si hay un arrastre pendiente. Una espera silenciosa prolongada podría superar el umbral. El [modo proyecto](blender.md) y los arrastres pendientes pueden prolongar este margen hasta cinco minutos. Di «oye asistente desconecta» para volver a la espera. Si falla la detección, Super + Alt + Esc apaga todo. El planificador se fuerza apagado y se conservan 10 FPS. No se ha medido ahorro por variar los FPS.
 
 ## Pruebas locales del 20 de diciembre de 2026
 

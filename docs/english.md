@@ -20,3 +20,5 @@ Review the source first. Run as your regular user inside Omarchy. The installer 
 - **Super + Alt + Esc** stops the service. Use `systemctl --user stop skydive-live` as a fallback.
 
 Run `./manage uninstall` from the checkout to remove managed files and shortcuts. This keeps account data. Issues and pull requests from forks are welcome. Do not post credentials, logs or private screenshots.
+
+For an existing managed 0.13.3 client, stop the service and run `./manage update` after reviewing the changes. See [Blender tests and limitations](blender.md). The live test produced a stylized 3D model. Voice task notes are kept in memory in local listening modes and shared on reconnect. Blender Python runs with your account permissions. Supervise it closely.

@@ -11,6 +11,8 @@ Controla el escritorio con la voz desde Hyprland. **Super + Alt + V** abre una s
 
 **[Modo opcional de escucha local](docs/voz-local.md)**. Con `./setup-voice` y `skydive auto`, el indicador azul señala la espera local. El atajo conecta directamente, vuelve a espera tras 60 segundos de inactividad y en azul reactiva la conexión. En verde el atajo detiene el servicio. **Super + Alt + Esc** lo apaga en cualquier estado.
 
+**[Blender en directo](docs/blender.md)**. El adaptador mejora los atajos con modificadores y ofrece memoria temporal en modo de voz local. Skydive consiguió modelar un puente desde la interfaz de Blender en un ensayo aislado. El resultado sigue siendo una maqueta. Para una sesión sin anotaciones usa `skydive demo`.
+
 ## Instalación
 
 Probado en Omarchy 4.5 con Hyprland 0.56 y configuración Lua. Se necesitan una sesión gráfica activa, systemd de usuario, PipeWire con compatibilidad PulseAudio y el lanzador de Omarchy. Instala los paquetes que te falten desde Omarchy.
@@ -58,7 +60,14 @@ La imagen muestra una prueba con voz sintética, una página local en WebKit y o
 ./manage uninstall
 ```
 
-Se conserva el resto de los atajos y la configuración de las cuentas. Si se modificó un archivo gestionado, el instalador se detiene para evitar perder cambios. Para actualizar, desinstala con la versión anterior, revisa la nueva versión e instala de nuevo.
+Se conserva el resto de los atajos y la configuración de las cuentas. Si se modificó un archivo gestionado, el instalador se detiene para evitar perder cambios. Para actualizar esta integración de Freefall 0.13.3, detén el servicio, revisa los cambios y ejecuta desde el repositorio.
+
+```bash
+git pull --ff-only
+./manage update
+```
+
+El actualizador comprueba los archivos gestionados y conserva los binarios, los atajos, las cuentas y el modo de escucha. No descarga dependencias ni reinicia la sesión.
 
 La instalación usa `~/.local/share/omarchy-skydive`, `~/.local/bin/skydive`, `~/.local/share/applications/skydive.desktop` y `~/.config/systemd/user/skydive-live.service`. También acepta `./manage install --archive /ruta/al/archivo.tar.gz` con la misma verificación de integridad.
 

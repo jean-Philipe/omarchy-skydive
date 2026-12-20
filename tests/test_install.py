@@ -73,3 +73,70 @@ class Install(unittest.TestCase):
     def test_bad_checksum(self):
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             list(self.real_assets(self.m.BIND))
+
+    def test_wayland_backend_and_proxy(self):
+        self.m.change(False, "fixture")
+        self.assertEqual((self.m.BASE / "freefall-wayland.bin").read_bytes(), b"mock")
+        self.assertEqual(
+            (self.m.BASE / "freefall-wayland").read_bytes(),
+            (self.m.SOURCE / "wayland_keys.py").read_bytes(),
+        )
+        for name in ("freefall-wayland", "freefall-wayland.bin"):
+            self.assertTrue(os.access(self.m.BASE / name, os.X_OK))
+        self.m.change(True)
+        self.assertFalse((self.m.BASE / "freefall-wayland.bin").exists())
+
+    def test_upgrade_legacy(self):
+        import json
+
+        m = self.m
+        m.change(False, "fixture")
+        meta = json.loads(m.STATE.read_bytes())
+        for name in ["freefall-wayland.bin", "blender-context.txt", "eco.py"]:
+            p = m.BASE / name
+            p.unlink()
+            del meta["hashes"][str(p)]
+        helper = m.BASE / "freefall-wayland"
+        helper.write_bytes(b"legacy")
+        meta["hashes"][str(helper)] = m.digest(b"legacy")
+        m.STATE.write_text(json.dumps(meta))
+        m.run = lambda *args: "inactive"
+        original = m.BIND.read_bytes()
+        m.upgrade()
+        m.upgrade()
+        self.assertEqual(m.BIND.read_bytes(), original)
+        self.assertEqual((m.BASE / "freefall-wayland.bin").read_bytes(), b"legacy")
+        self.assertEqual(
+            helper.read_bytes(), (m.SOURCE / "wayland_keys.py").read_bytes()
+        )
+        m.change(True)
+
+    def test_upgrade_busy_or_modified(self):
+        m = self.m
+        m.change(False, "fixture")
+        m.run = lambda *args: "active"
+        with self.assertRaisesRegex(ValueError, "Detén"):
+            m.upgrade()
+        m.run = lambda *args: "inactive"
+        m.CLI.write_text("local")
+        with self.assertRaisesRegex(ValueError, "modificado"):
+            m.upgrade()
+        self.assertEqual(m.CLI.read_text(), "local")
+
+    def test_upgrade_rolls_back(self):
+        m = self.m
+        m.change(False, "fixture")
+        m.run = lambda *args: "inactive"
+        before = {p: p.read_bytes() for p in [*m.FILES, m.STATE]}
+        real = m.atomic
+
+        def fail_once(path, data, mode):
+            if path.name == "launch":
+                m.atomic = real
+                raise OSError("failure")
+            real(path, data, mode)
+
+        m.atomic = fail_once
+        with self.assertRaises(OSError):
+            m.upgrade()
+        self.assertEqual(before, {p: p.read_bytes() for p in before})
