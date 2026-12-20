@@ -64,7 +64,7 @@ def draw(_, cr, w, h):
     cr.set_line_width(2.5)
     if local:
         cr.set_source_rgb(0.54, 0.72, 1)
-        cr.arc(0, 0, 3 + level * 6, 0, math.tau)
+        cr.arc(0, 0, 4, 0, math.tau)
         cr.fill()
         return
     if not connected:
@@ -102,7 +102,7 @@ def tick():
             loop.quit()
             return False
     new = max(min(1, max(0, peak - 12) / 120), level * 0.80)
-    if new < 0.01:
+    if local or new < 0.01:
         new = 0
     if new or level or (not connected and not local):
         area.queue_draw()

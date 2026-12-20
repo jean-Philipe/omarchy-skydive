@@ -72,6 +72,10 @@ class Speech:
 def intent(text, phrase=""):
     text = " ".join(text.lower().split())
     prefix = phrase or "oye asistente"
+    if not phrase and text in ("hola asistente", "asistente", "activa el asistente"):
+        return ("remote", "")
+    if text == "oye asistente desconecta":
+        return None
     if text == prefix:
         return ("remote", "")
     if text.startswith(prefix + " "):
@@ -88,7 +92,7 @@ def intent(text, phrase=""):
 
 
 class Session:
-    def __init__(self, argv, emit, idle=90, clock=time.monotonic):
+    def __init__(self, argv, emit, idle=60, clock=time.monotonic):
         self.argv, self.emit, self.idle, self.clock = argv, emit, idle, clock
         self.events = Queue()
         self.proc = None
@@ -129,11 +133,12 @@ class Session:
         self.events.put((proc, "exit"))
 
     def send(self, msg):
-        if self.proc and self.proc.poll() is None:
+        proc = self.proc
+        if proc and proc.poll() is None:
             try:
-                self.proc.stdin.write(msg + "\n")
-                self.proc.stdin.flush()
-            except BrokenPipeError:
+                proc.stdin.write(msg + "\n")
+                proc.stdin.flush()
+            except (BrokenPipeError, ValueError):
                 pass
 
     def tick(self):
@@ -199,11 +204,57 @@ class Session:
         return self.total + (self.clock() - self.since if self.ready else 0)
 
 
+class Wake:
+    """Only accept a single wake byte while idle. No command input."""
+
+    def __init__(self, path):
+        self.path = path
+        self.sock = None
+
+    def listen(self):
+        self.close()
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.setblocking(False)
+        self.path.unlink(missing_ok=True)
+        self.sock.bind(str(self.path))
+
+    def poll(self):
+        if self.sock is None:
+            return False
+        try:
+            return self.sock.recv(8) == b"V"
+        except BlockingIOError:
+            return False
+
+    def close(self):
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+            self.path.unlink(missing_ok=True)
+
+    def request(self):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            sender.setblocking(False)
+            try:
+                sender.sendto(b"V", str(self.path))
+            except OSError:
+                return False
+            return True
+
+
 def main():
+    wake = Wake(Path(os.environ["XDG_RUNTIME_DIR"]) / "skydive-wake")
+    if sys.argv[1:] == ["--wake"]:
+        sys.exit(0 if wake.request() else 1)
+
     def emit(event):
+        if event == "local":
+            wake.listen()
+        if event == "connecting":
+            wake.close()
         print("GATE " + event, flush=True)
 
-    session = Session(sys.argv[1:], emit, int(os.getenv("SKYDIVE_IDLE", "90")))
+    session = Session(sys.argv[1:], emit, int(os.getenv("SKYDIVE_IDLE", "60")))
     phrase = os.getenv("SKYDIVE_PHRASE", "").strip().lower()
     meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     meter.setblocking(False)
@@ -230,7 +281,10 @@ def main():
                 session.send(line.strip())
 
     threading.Thread(target=commands, daemon=True).start()
-    emit("local")
+    if phrase:
+        emit("local")
+    else:
+        session.start("")
     partial = ""
     try:
         while data := source.stdout.read(1280):
@@ -241,7 +295,10 @@ def main():
                 pass
             final, text = speech.feed(data)
             now = time.monotonic()
-            if session.proc:
+            if not session.proc and wake.poll():
+                speech.lib.vosk_recognizer_reset(speech.rec)
+                session.start("")
+            elif session.proc:
                 if text and (final or text != partial):
                     session.last = now
                 if final and text == "oye asistente desconecta":
@@ -263,13 +320,20 @@ def main():
                 speech.lib.vosk_recognizer_reset(speech.rec)
             if int(now - start) != last_report:
                 last_report = int(now - start)
+                seconds = session.seconds()
+                mode = (
+                    "En vivo"
+                    if session.ready
+                    else ("Conectando" if session.proc else "Espera local")
+                )
                 stats.write_text(
-                    f"Servicio {last_report} s · Skydive {session.seconds():.1f} s\n"
+                    f"{mode} · Servicio {last_report} s · Skydive {seconds:.1f} s · Fuera de línea {max(0, now - start - seconds):.1f} s\n"
                 )
     finally:
         source.terminate()
         source.wait()
         session.close()
+        wake.close()
         meter.close()
 
 

@@ -9,7 +9,7 @@ Controla el escritorio con la voz desde Hyprland. **Super + Alt + V** abre una s
 > [!WARNING]
 > Durante la sesión se transmiten el monitor seleccionado y el audio del micrófono a OpenAI. El agente puede hacer clic y escribir en aplicaciones con sesiones iniciadas. Cierra ventanas privadas, supervisa las acciones y usa **Super + Alt + Esc** para detenerlo. El micrófono silenciado no detiene la pantalla.
 
-**[Modo opcional de escucha local](docs/voz-local.md)**. Con `./setup-voice` y `skydive auto`, el indicador azul señala la espera local. La conexión remota se inicia ante peticiones reconocidas.
+**[Modo opcional de escucha local](docs/voz-local.md)**. Con `./setup-voice` y `skydive auto`, el indicador azul señala la espera local. El atajo conecta directamente, vuelve a espera tras 60 segundos de inactividad y en azul reactiva la conexión. En verde el atajo detiene el servicio. **Super + Alt + Esc** lo apaga en cualquier estado.
 
 ## Instalación
 

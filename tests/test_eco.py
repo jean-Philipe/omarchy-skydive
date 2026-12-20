@@ -70,3 +70,50 @@ class Routing(unittest.TestCase):
         self.t = 211
         self.s.tick()
         self.assertFalse(self.s.ready)
+
+
+class WakeTests(unittest.TestCase):
+    def test_only_local_can_wake(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from files.eco import Wake
+
+        with TemporaryDirectory() as d:
+            gate = Wake(Path(d) / "test")
+            for _ in range(2):
+                self.assertFalse(gate.request())
+                gate.listen()
+                self.assertFalse(gate.poll())
+                self.assertTrue(gate.request())
+                self.assertTrue(gate.poll())
+                self.assertFalse(gate.poll())
+                gate.close()
+
+    def test_local_phrases(self):
+        self.assertEqual(intent("hola asistente"), ("remote", ""))
+        self.assertIsNone(intent("oye asistente desconecta"))
+        self.assertIsNone(intent("hola asistente", "oye asistente"))
+
+
+class AutoTimeout(unittest.TestCase):
+    def test_default_and_activity(self):
+        session = Session([], lambda state: None, clock=lambda: now)
+        now = 0
+        session.prompt = ""
+        session.proc = MagicMock()
+        session.proc.poll.return_value = None
+        session.events.put((session.proc, "ready"))
+        session.tick()
+        for now in (58, 116, 174):
+            session.events.put((session.proc, "activity"))
+            session.tick()
+        now = 233.99
+        session.tick()
+        self.assertTrue(session.ready)
+        now = 234
+        session.tick()
+        self.assertFalse(session.ready)
+        now = 8 * 3600
+        session.tick()
+        self.assertEqual(session.seconds(), 234)

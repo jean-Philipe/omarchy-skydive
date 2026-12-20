@@ -27,6 +27,9 @@ case "${1:-toggle}" in
   test) exec "$base/freefall" --mode sandbox --transport rust --no-mic --no-wake-word --no-hyprland-bindings --timeout 25 ;;
   toggle)
     if systemctl --user is-active --quiet "$unit"; then
+      if [[ -S "$XDG_RUNTIME_DIR/skydive-wake" ]] && /usr/bin/python "$base/eco.py" --wake; then
+        exit 0
+      fi
       exec systemctl --user stop "$unit"
     fi ;;
   start) ;;
