@@ -8,10 +8,13 @@ pause_opensky() {
   fi
 }
 case "${1:-toggle}" in
-  voice-on|voice-off|headphones|speakers|luna|alba|dora)
+  voice-on|voice-off|headphones|speakers|luna|alba|dora|f2|f3)
     tts="$HOME/.local/share/skydive-tts"
     [[ -x "$tts/venv/bin/python" ]] || { echo "Ejecuta ./setup-tts primero"; exit 1; }
     case "$1" in
+      f2|f3)
+        [[ -f "$tts/supertonic3/sdk/supertonic/__init__.py" && -f "$tts/supertonic3/voice_styles/${1^^}.json" ]] || { echo "Ejecuta ./setup-supertonic primero"; exit 1; }
+        echo "$1" > "$tts/enabled" ;;
       luna|alba) echo "$1" > "$tts/enabled" ;;
       dora) echo ef_dora > "$tts/enabled" ;;
       voice-on) [[ -f "$tts/enabled" ]] || printf '%s\n' luna > "$tts/enabled" ;;
@@ -64,7 +67,7 @@ case "${1:-toggle}" in
     trap 'rmdir "$marker" 2>/dev/null || :' EXIT
     ;;
   start) ;;
-  *) echo "Uso: skydive [start|demo|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time|voice-on|voice-off|headphones|speakers|luna|alba|dora|blender]" >&2; exit 2 ;;
+  *) echo "Uso: skydive [start|demo|stop|toggle|clear|status|login|doctor|test|auto|phrase|live|time|voice-on|voice-off|headphones|speakers|luna|alba|dora|f2|f3|blender]" >&2; exit 2 ;;
 esac
 pause_opensky
 if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED; then

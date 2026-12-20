@@ -162,3 +162,29 @@ class Voice(unittest.TestCase):
             "El cielo azul.", voice="ef_dora", lang="es-419", speed=1.0
         )
         model.get_voice_style.assert_not_called()
+
+    def test_supertonic_native_rate_and_spanish(self):
+        model = voice.Supertonic.__new__(voice.Supertonic)
+        model.style = object()
+        model.sample_rate = 44100
+        model.tts = Mock()
+        wave = Mock()
+        model.tts.synthesize.return_value = (wave, 0.5)
+        self.assertIs(model.generate("¿Cómo estás?"), wave.reshape.return_value)
+        model.tts.synthesize.assert_called_once_with(
+            "¿Cómo estás?", model.style, total_steps=8, speed=1.05, lang="es"
+        )
+        with (
+            patch.object(voice, "synth", return_value=b"audio"),
+            patch.object(voice.subprocess, "Popen") as player,
+            patch.object(self.player, "write_audio"),
+        ):
+            self.player.play(model, (0, "Hola"))
+            self.assertIn("--rate=44100", player.call_args.args[0])
+
+    def test_supertonic_opt_in(self):
+        with patch.object(voice, "Supertonic") as engine:
+            for name in ("f2", "f3"):
+                (self.base / "enabled").write_text(name)
+                voice.engine()
+                engine.assert_called_with(name)

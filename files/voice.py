@@ -140,7 +140,50 @@ def pieces(text):
         yield text
 
 
+class Supertonic:
+    """Optional local model. Keep its original sample rate through playback."""
+
+    def __init__(self, name):
+        root = BASE / "supertonic3"
+        sys.path.insert(0, str(root / "sdk"))
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        import onnxruntime as ort
+        from supertonic import TTS, loader
+
+        ort.set_default_logger_severity(3)
+        loader.DEFAULT_ONNX_PROVIDERS = [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider",
+        ]
+        self.tts = TTS(
+            model="supertonic-3",
+            model_dir=root,
+            auto_download=False,
+            intra_op_num_threads=3,
+            inter_op_num_threads=1,
+        )
+        self.style = self.tts.get_voice_style(name.upper())
+        self.sample_rate = self.tts.sample_rate
+        self.sess = self.tts.model.vocoder_ort
+        if self.sample_rate != 44100:
+            raise ValueError("Unexpected Supertonic sample rate")
+
+    def generate(self, text):
+        samples, _ = self.tts.synthesize(
+            text, self.style, total_steps=8, speed=1.05, lang="es"
+        )
+        return samples.reshape(-1)
+
+
+def sample_rate(model):
+    return model.sample_rate if isinstance(model, Supertonic) else 24000
+
+
 def engine():
+    name = (BASE / "enabled").read_text().strip()
+    if name in ("f2", "f3"):
+        return Supertonic(name)
+
     import onnxruntime as ort
     from kokoro_onnx import Kokoro
 
@@ -168,7 +211,7 @@ def engine():
     return Kokoro.from_session(session, str(BASE / "voices-v1.0.bin"))
 
 
-def synth(model, text):
+def kokoro_audio(model, text):
     name = (BASE / "enabled").read_text().strip()
     voice = name if name in VOICES else VOICES[0]
     luna = voice == "luna"
@@ -179,14 +222,19 @@ def synth(model, text):
     audio, rate = model.create(
         text, voice=voice, speed=1.0 if luna else 1.08, lang="es-419" if luna else "es"
     )
-    if rate != 24000 or not len(audio) or len(audio) > rate * 45:
-        raise ValueError("audio")
-    if luna:
-        import numpy as np
+    if rate != 24000:
+        raise ValueError("Unexpected Kokoro sample rate")
+    return audio
 
-        # Raise pitch slightly while retaining the Spanish speaker's intonation.
-        # Synthesize at normal speed so the final tempo stays near 1.08x.
-        audio = np.interp(np.arange(0, len(audio), 1.08), np.arange(len(audio)), audio)
+
+def synth(model, text):
+    audio = (
+        model.generate(text)
+        if isinstance(model, Supertonic)
+        else kokoro_audio(model, text)
+    )
+    if not len(audio) or len(audio) > sample_rate(model) * 45:
+        raise ValueError("audio")
     return (audio.clip(-1, 1) * 32767).astype("<i2").tobytes()
 
 
@@ -250,6 +298,7 @@ class Playback:
         if generation != self.generation:
             return
         player = None
+        expected_end = 0.0
         try:
             for part in pieces(text):
                 if generation != self.generation:
@@ -269,7 +318,7 @@ class Playback:
                                 "--playback",
                                 "--raw",
                                 "--format=s16le",
-                                "--rate=24000",
+                                f"--rate={sample_rate(model)}",
                                 "--channels=1",
                                 "--latency-msec=45",
                                 "--client-name=Skydive",
@@ -281,10 +330,25 @@ class Playback:
                         )
                         if self.caption:
                             self.caption(text)
+                expected_end = max(time.monotonic(), expected_end) + len(data) / (
+                    2 * sample_rate(model)
+                )
                 self.write_audio(player, data, generation, marker)
             if player:
                 player.stdin.close()
-                player.wait(timeout=0.7)
+                # PulseAudio may accept a burst faster than the sink plays it.
+                # Allow the remaining PCM duration to drain, still bounded on stalls.
+                deadline = time.monotonic() + min(
+                    3.0, 0.7 + max(0, expected_end - time.monotonic())
+                )
+                while generation == self.generation:
+                    try:
+                        player.wait(timeout=0.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic() >= deadline:
+                            raise
+                        marker.touch(mode=0o600)
         except (OSError, subprocess.TimeoutExpired):
             pass
         finally:
@@ -330,7 +394,7 @@ def main():
             "Ya tengo la referencia del puente. ¿Quieres que ajustemos la iluminación?",
         )
         with wave.open(sys.argv[2], "wb") as f:
-            f.setparams((1, 2, 24000, 0, "NONE", ""))
+            f.setparams((1, 2, sample_rate(model), 0, "NONE", ""))
             f.writeframes(pcm)
         print(
             model.sess.get_providers()[0],

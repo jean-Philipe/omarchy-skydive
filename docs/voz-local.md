@@ -45,11 +45,17 @@ El instalador usa un entorno privado Python 3.12, descarga [Kokoro y sus voces](
 |---|---|
 | `skydive speakers` | Predeterminado. Mientras suena la respuesta, envía silencio al agente. En auto y phrase sigue escuchando órdenes de parada localmente. |
 | `skydive headphones` | Mantiene el micrófono abierto y permite hablar con el agente mientras suena una respuesta. Usa auriculares para evitar que Skydive se escuche a sí mismo. |
-| `skydive luna`, `skydive alba` y `skydive dora` | Luna usa la voz española de Kokoro con pronunciación latinoamericana (`es-419`) y un tono ligeramente más alto. Alba conserva la mezcla de estilos estadounidenses. Dora conserva la pronunciación de España. |
+| `skydive luna`, `skydive alba` y `skydive dora` | Luna usa la voz española de Kokoro con pronunciación latinoamericana (`es-419`) sin alterar el tono original. Alba conserva la mezcla de estilos estadounidenses. Dora conserva la pronunciación de España. |
 | `skydive voice-off` y `skydive voice-on` | Desactivan o activan la síntesis. Reinicia la sesión tras cambiar de configuración. |
 | **Super + Alt + C** | Interrumpe la voz, vacía la cola y limpia anotaciones. El control del escritorio sigue activo. |
 
 El modelo se precarga al conectar y se libera tras unos 15 segundos en espera local. La voz seleccionada lee en español las respuestas breves y completas que el cliente identifica en el flujo de Freefall. El audio se genera en memoria. Los filtros omiten mensajes truncados, repeticiones recientes, estados, código y posibles secretos. Pueden descartar respuestas válidas o pasar por alto información privada.
+
+### Otras voces locales
+
+Si ya instalaste Kokoro, puedes añadir [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) con `./setup-supertonic`. Revisa su [licencia](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) antes de descargarlo. Usa unos 411 MiB adicionales bajo `~/.local/share/skydive-tts/supertonic3`. El instalador verifica los archivos del modelo y reutiliza el entorno privado y el proveedor de ONNX Runtime. La síntesis se ejecuta sin descargar recursos durante la conversación.
+
+Con la sesión detenida, elige `skydive f2` o `skydive f3`. Supertonic usa español general y audio a 44,1 kHz. Si prefieres la pronunciación latinoamericana de Kokoro, vuelve con `skydive luna`. Los cambios de motor se aplican al iniciar la siguiente sesión. Solo se carga un modelo a la vez.
 
 ### Cómo interrumpir
 
