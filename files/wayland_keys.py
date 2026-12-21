@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Split modified key chords in Blender only. Never replay a failed action."""
+"""Wayland input policy for editors. Never replay a failed action."""
 
 import hashlib
 import json
@@ -12,11 +12,16 @@ import sys
 import time
 from pathlib import Path
 
+if __package__:
+    from . import draft
+else:
+    import draft
+
 # Freefall v0.13.3 uses an evdev US virtual keyboard.
 MODS = ((4, 29), (1, 42), (8, 56))
 
 
-def active_window():
+def window_info():
     def focused(node):
         if node.get("focused"):
             return node
@@ -43,12 +48,144 @@ def active_window():
             node = focused(json.loads(output))
         else:
             return None
-        app = node.get("class") or node.get("app_id") or ""
-        if app.lower() in ("blender", "org.blender.blender"):
-            return node.get("pid") or -1
+        return node
     except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
         pass
     return None
+
+
+def active_window():
+    node = window_info() or {}
+    app = node.get("class") or node.get("app_id") or ""
+    if app.lower() in ("blender", "org.blender.blender"):
+        return node.get("pid") or -1
+    return None
+
+
+def target():
+    node = window_info() or {}
+    return (
+        node.get("pid"),
+        node.get("title") or node.get("name") or "",
+        node.get("address") or node.get("id"),
+    )
+
+
+def mail_window(window):
+    return bool(re.search(r"\bgmail\b|mail\.google\.com", window[1], re.I))
+
+
+def blocked_mail(command, window, mask, held):
+    op = command["op"]
+    if (op == "press" and command.get("code") in (1, 15, 28, 96)) or op == "modifiers":
+        return True
+    if mask or held or op == "key":
+        return True
+    composing, field, _ = draft.inspect_editor(*window[:2])
+    if target() != window:
+        return True
+    if op == "button":
+        # No virtual clicks in a compose surface, including unsaved or minimized dialogs.
+        return (
+            composing
+            or marker().with_name("draft-body").exists()
+            or command.get("code") != 272
+        )
+    if op == "press":
+        code = command.get("code")
+        mods = command.get("mods", 0)
+        if not composing:
+            return mods != 0 or code not in (103, 105, 106, 108, 104, 109)
+        if not field or field[1] not in ("body", "subject"):
+            return True
+        pin = marker().with_name("draft-body")
+        if pin.exists() and (
+            field[1] != "body" or pin.read_bytes() != body_id(window, field[0])
+        ):
+            return True
+        return not (
+            (code == 30 and mods == 4)
+            or (code in (102, 103, 105, 106, 107, 108) and mods in (0, 1, 4, 5))
+        )
+    return True
+
+
+def mail_event(command, mask, held):
+    op = command.get("op")
+    if (
+        op in ("move", "motion", "scroll", "axis")
+        or (op in ("key", "button") and command.get("down") is False)
+        or (op == "modifiers" and command.get("mods") == 0)
+    ):
+        return False
+    guard = marker()
+    if not guard:
+        return False
+    if guard.with_name("draft-busy").exists():
+        return True
+    window = target()
+    if not mail_window(window):
+        # A draft may have lost focus. Do not route its next action to another app.
+        return (
+            guard.with_name("draft-body").exists()
+            or guard.with_name("draft-error").exists()
+        )
+    if guard.with_name("draft-error").exists():
+        return True
+    try:
+        return blocked_mail(command, window, mask, held)
+    except Exception:
+        # Accessibility can disappear between events. Never fall back to a blind click.
+        return True
+
+
+def body_id(window, node):
+    # The pin contains neither the window title nor any field content.
+    address = f"{window[0]}:{window[2]}:{node.app.bus_name}:{node.path}"
+    return hashlib.sha256(address.encode()).digest()
+
+
+def write_mail(window, text, guard):
+    pending = guard.with_name("draft-busy")
+    error = guard.with_name("draft-error")
+    if error.exists():
+        return 1
+    try:
+        pending.touch(mode=0o600, exist_ok=False)
+    except FileExistsError:
+        return 1
+    try:
+        _, field, bodies = draft.inspect_editor(*window[:2])
+        pin = guard.with_name("draft-body")
+        previous = pin.read_bytes() if pin.exists() else None
+        if (
+            not field
+            and len(bodies) == 1
+            and previous == body_id(window, bodies[0])
+            and target() == window
+        ):
+            if bodies[0].grab_focus():
+                time.sleep(0.06)
+                field = (bodies[0], "body")
+        if not field or field[1] == "other" or len(text) > 4000:
+            raise ValueError("No verified editor")
+        if field[1] == "body":
+            identity = body_id(window, field[0])
+            if previous and previous != identity:
+                raise ValueError("Editor changed")
+            if not previous:
+                with pin.open("xb") as out:
+                    out.write(identity)
+        elif previous:
+            raise ValueError("Field changed")
+        draft.insert(*field, text.replace("\r\n", "\n"), lambda: target() == window)
+        return 0
+    except Exception:
+        error.touch(mode=0o600)
+        print("[OMARCHY] draft:failed", file=sys.stderr, flush=True)
+        return 1
+    finally:
+        pending.unlink(missing_ok=True)
 
 
 def blender_focus():
@@ -128,8 +265,25 @@ def literal(base, args):
     pid = active_window()
     blocked = marker()
     pending = blocked.with_name("typing-active") if blocked else None
+    if blocked and (
+        blocked.with_name("draft-error").exists()
+        or blocked.with_name("draft-busy").exists()
+    ):
+        return 1
+    if blocked and pid and blocked.with_name("draft-body").exists():
+        return 1
     if pid and blocked and (blocked.exists() or pending.exists()):
         return 1
+    if pid is None and blocked:
+        window = target()
+        if mail_window(window):
+            return write_mail(window, text, blocked)
+        if blocked.with_name("draft-body").exists():
+            return 1
+        if not window[0] and (
+            os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or os.getenv("SWAYSOCK")
+        ):
+            return 1
     if pid is None or len(text) < 8:
         os.execv("/usr/bin/wtype", ["wtype", *args])
     path = Path(os.environ["XDG_RUNTIME_DIR"]) / f"skydive-blender-{pid}.sock"
@@ -235,9 +389,18 @@ def relay(lines, worker, focus=blender_focus):
     print("ready", flush=True)
     guard = marker()
     warned = False
+    mail_warned = False
     letters = {*range(16, 26), *range(30, 39), *range(44, 51)}
     for line in lines:
         command = json.loads(line)
+        if mail_event(command, mask, held):
+            if guard:
+                guard.with_name("draft-blocked").touch(mode=0o600)
+            if not mail_warned:
+                print("[OMARCHY] draft:blocked", file=sys.stderr, flush=True)
+                mail_warned = True
+            print("ok", flush=True)
+            continue
         if (
             guard
             and (guard.exists() or guard.with_name("typing-active").exists())

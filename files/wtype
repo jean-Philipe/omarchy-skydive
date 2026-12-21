@@ -7,8 +7,11 @@ import sys
 from pathlib import Path
 
 args = sys.argv[1:]
-if args[:3] != ["-s", "45", "--"] or len(args) != 4:
-    os.execv("/usr/bin/wtype", ["wtype", *args])
 base = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(base))
 module = runpy.run_path(str(base / "freefall-wayland"))
+if args[:3] != ["-s", "45", "--"] or len(args) != 4:
+    if module["mail_event"]({"op": "unknown"}, 0, set()):
+        sys.exit(1)
+    os.execv("/usr/bin/wtype", ["wtype", *args])
 sys.exit(module["literal"](base, args))

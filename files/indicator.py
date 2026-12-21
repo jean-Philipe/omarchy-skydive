@@ -97,6 +97,7 @@ project = False
 voice_error = False
 voice_active = False
 typing_error = False
+mail_warned = False
 preview = sys.argv[1:] == ["--preview"]
 
 
@@ -146,12 +147,24 @@ def draw(_, cr, w, h):
 
 
 def tick():
-    global level, connected, voice_error, typing_error
+    global level, connected, voice_error, typing_error, mail_warned
     if speaker.proc and speaker.proc.poll() is not None and not voice_error:
         voice_error = True
         silence()
         hide_caption()
         notice("La voz local se detuvo. La sesión sigue disponible.")
+    if not typing_error and os.path.exists(tmp + "/draft-error"):
+        typing_error = True
+        area.queue_draw()
+        notice(
+            "Edición pausada. Revisa el campo y el texto antes de reiniciar Skydive."
+        )
+    if not mail_warned and os.path.exists(tmp + "/draft-blocked"):
+        mail_warned = True
+        if not typing_error:
+            notice(
+                "Acción bloqueada. Mantén el campo enfocado. Envío y cierre manuales."
+            )
     pending = os.path.join(tmp, "typing-active")
     try:
         stalled = time.time() - os.stat(pending).st_mtime > 3

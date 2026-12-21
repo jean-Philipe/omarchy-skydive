@@ -36,3 +36,7 @@ With recognition installed, “continúa” can recall a short task summary, inc
 The [30-second video](demo.mp4) is an edited visualization of local recognition using synthetic Spanish voices. It does not show live account access. The first beta was checked with a temporary user profile and simulated desktop services. A second physical machine and real-room microphone testing are still pending.
 
 The installer expects a regular file at `~/.config/hypr/bindings.lua`, a home path without spaces and three available shortcuts. Optional speech playback needs `uv`. CPU synthesis is available without NVIDIA hardware. The CUDA option targets CUDA 12 and cuDNN 9. If voice interruption fails, use **Super + Alt + C** to cancel playback or **Super + Alt + Esc** to shut down the client.
+
+## Protected editing in Gmail
+
+Use Chromium with AT-SPI enabled. Open one draft and place the cursor in its body before dictating. When the Wayland adapter recognizes a compose surface, it restricts automated clicks and shortcuts. The first body edit binds the session to that editor. If verification fails, inspect the text before restarting. Stop the client with **Super + Alt + Esc** before switching tasks, closing, discarding, scheduling or sending manually. Detection depends on the window title and accessible editor labels. Other windows or input paths may be unprotected.

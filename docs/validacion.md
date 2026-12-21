@@ -73,3 +73,7 @@ En un escritorio Wayland aislado con Sway, PipeWire virtual, Vosk y Supertonic F
 4. Se inyectó una orden de revisión de correo, una respuesta ficticia sobre el primer hilo y «continúa». La entrada del agente recibió el objetivo, una señal de avance y los límites de la revisión. No se accedió a una bandeja real ni se evaluó la cobertura de un agente remoto.
 
 En una pasada separada con PCM mono a 16 kHz se detectaron 22 de 24 variantes sintéticas de «detente» entre 680 y 1320 ms desde el inicio de la muestra. No hubo interrupciones en 72 muestras de control. En 12 muestras para desactivar la voz se detectaron 10. Son ejemplos de desarrollo sin validación estadística. La prueba no mide el reconocimiento de una persona real en su habitación. Usa **Super + Alt + C** si una orden de parada falla.
+
+## Prueba aislada de edición en Chromium
+
+Se usaron Chromium en Wayland, Sway sin pantalla física, un perfil temporal y una página local con un editor de texto enriquecido y controles inertes. El adaptador escribió y verificó texto Unicode con varios párrafos, añadió texto, sustituyó una selección, conservó espacios consecutivos y recuperó el foco del mismo cuerpo. Se comprobó el bloqueo de entradas de activación y la pausa ante un editor que rechazó cambios. El ensayo no usó un buzón real, una cuenta ni un servicio de envío. No permite garantizar el comportamiento de todas las variantes de la interfaz web.

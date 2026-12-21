@@ -61,6 +61,10 @@ Ejecuta el instalador con tu usuario. Revisa los archivos antes de instalar. Des
 
 Los comandos cortos requieren `~/.local/bin` en el PATH. En el modo original la escucha es continua durante la sesión activa, sin palabra de activación. El límite local es de 24 horas y el servidor puede cortar antes. Si se pierde la conexión, revisa el indicador antes de volver a iniciar. El indicador se anima con el volumen, incluso con ruido ambiental.
 
+## Edición protegida en Gmail
+
+Abre el borrador en Chromium y coloca el cursor en el cuerpo antes de dictar. El cliente intenta comprobar el campo y el texto mediante AT-SPI. La edición queda asociada a ese cuerpo durante la sesión. **Detén Skydive con Super + Alt + Esc antes de enviar, programar, descartar, cerrar o cambiar de borrador.** Esas acciones son manuales. Si aparece un aviso de edición pausada, revisa el texto antes de reiniciar. [Requisitos y límites](SECURITY.md#edición-de-correo).
+
 ## Prueba «continúa» sin abrir tu correo
 
 Con Vosk instalado, abre una lista de tres conversaciones ficticias en una ventana de prueba. Pide «revisa los tres correos de hoy y dime si me queda alguno por responder». El borde violeta indica que hay un resumen local. Si la revisión se detiene, di «continúa». Comprueba que vuelva a la lista y que indique qué hilos pudo verificar. El resumen puede conservar el propósito de la revisión y una señal de avance. La cobertura depende de lo que el agente vea y haga. [Consulta los límites de la memoria](docs/voz-local.md#retomar-una-tarea).

@@ -302,6 +302,28 @@ class Task:
             text = text[project.end() :].lstrip(" .,:")
         if not text and not project:
             return
+        editing = bool(
+            re.search(
+                r"\b(?:redacta|redactar|edita|editar|corrige|corregir|modifica|modificar|reescribe|actualiza|prepara|escribe|escribir|crea)\b",
+                text,
+            )
+        )
+        if editing and (MAIL.search(text) or re.search(r"\bborrador(?:es)?\b", text)):
+            self.clear()
+            self.facts.update(
+                {
+                    "aplicación": "Borrador",
+                    "objetivo": "Continuar la edición del mismo borrador abierto. Verifica el campo y los cambios visibles. Si falta una modificación concreta, pregunta. No dupliques texto, cierres, descartes, programes ni envíes.",
+                }
+            )
+            self.activity_after_goal()
+            return
+        if (
+            self.facts.get("aplicación") == "Borrador"
+            and not project
+            and not (MAIL.search(text) and REVIEW.search(text))
+        ):
+            return
         # Record only a fixed intent for mail. Never persist what was said about a message.
         mail = bool(MAIL.search(text))
         if mail and re.search(
@@ -516,7 +538,9 @@ class Session:
             if text := replies.feed(line):
                 print("[SKYDIVE TEXT] " + " ".join(text.splitlines()), flush=True)
                 self.response(proc, text)
-            if line.strip() == "[OMARCHY] blender:typing-failed":
+            if line.strip() in ("[OMARCHY] draft:blocked", "[OMARCHY] draft:failed"):
+                self.events.put((proc, "draft-stop"))
+            elif line.strip() == "[OMARCHY] blender:typing-failed":
                 self.events.put((proc, "typing-failed"))
             elif line.strip() == "[OMARCHY] blender:unchanged":
                 self.events.put((proc, "unchanged"))
@@ -568,6 +592,13 @@ class Session:
                 continue
             if kind == "forgot":
                 self.remind()
+                continue
+            if kind == "draft-stop":
+                if self.ready and self.clock() - self.warned >= 12:
+                    self.warned = self.clock()
+                    self.send(
+                        "Acción de correo bloqueada por el cliente. Detente y no repitas la operación. El usuario debe comprobar el editor y realizar personalmente el envío o cierre."
+                    )
                 continue
             if kind == "typing-failed":
                 self.send(

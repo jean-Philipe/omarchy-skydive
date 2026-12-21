@@ -25,6 +25,9 @@ class Typing(unittest.TestCase):
                 SKYDIVE_LEVEL=str(self.base / "meter"),
             )
         )
+        self.enterContext(
+            patch.object(keyboard, "target", return_value=(41, "Blender", 1))
+        )
         self.focus = self.enterContext(
             patch.object(keyboard, "active_window", return_value=41)
         )
