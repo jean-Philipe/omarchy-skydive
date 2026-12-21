@@ -32,7 +32,10 @@ El modo de respuesta y el micrófono son independientes. **En la oficina**, deja
 Probado en Omarchy 4.5 con Hyprland 0.56 y configuración Lua. Se necesitan una sesión gráfica activa, systemd de usuario, PipeWire con compatibilidad PulseAudio y el lanzador de Omarchy. Instala los paquetes que te falten desde Omarchy. Si descargaste el archivo de la beta, extráelo y ejecuta los dos comandos de `manage` dentro de esa carpeta. El comando `git clone` obtiene la rama predeterminada y puede corresponder a otra versión.
 
 ```bash
-omarchy pkg add git curl python python-gobject python-cairo gtk4 gtk4-layer-shell grim wtype libpulse wireplumber libnotify procps-ng
+omarchy pkg add \
+  git curl python python-gobject python-cairo \
+  gtk4 gtk4-layer-shell grim wtype \
+  libpulse wireplumber libnotify procps-ng
 git clone https://github.com/jean-Philipe/omarchy-skydive.git
 cd omarchy-skydive
 ./manage check
