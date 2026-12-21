@@ -111,10 +111,22 @@ class ReplyTests(unittest.TestCase):
 class MailProgress(unittest.TestCase):
     def test_filtered_label_only_sets_flag(self):
         events = []
-        replies = Replies(first_reviewed=lambda: events.append(True))
+        replies = Replies(reviewed=events.append)
         self.assertIsNone(
             replies.feed(LABEL + "Revisé el primer correo de ejemplo@example.org.")
         )
-        self.assertEqual(events, [True])
+        self.assertEqual(events, ["un hilo"])
         self.assertIsNone(replies.feed(packet("Revisé el primer correo", op="delta")))
-        self.assertEqual(events, [True])
+        self.assertEqual(events, ["un hilo"])
+
+    def test_no_inferred_progress_from_questions_or_instructions(self):
+        events = []
+        replies = Replies(reviewed=events.append)
+        for message in (
+            "No revisé dos correos",
+            "¿Revisé dos correos?",
+            "El usuario dijo que revisé dos correos",
+            "Revisé 123456 mensajes",
+        ):
+            replies.feed(LABEL + message)
+        self.assertEqual(events, [])

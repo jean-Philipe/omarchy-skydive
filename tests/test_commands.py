@@ -74,3 +74,19 @@ class Commands(unittest.TestCase):
             self.assertLess(
                 np.mean(np.abs(clean - np.frombuffer(unrelated, dtype="<i2"))), 500
             )
+
+    def test_soft_speech_and_trailing_consonants(self):
+        from array import array
+
+        soft = array("h", [220, -180] * 320).tobytes()
+        quiet = array("h", [13, -11] * 320).tobytes()
+        clean, until = eco.stop_frame(soft, 1, 0)
+        self.assertEqual(clean, soft)
+        self.assertEqual(eco.stop_frame(quiet, 1.25, until)[0], quiet)
+        self.assertEqual(eco.stop_frame(quiet, 1.4, until)[0], bytes(len(quiet)))
+        click = array("h", [400] + [0] * 639).tobytes()
+        self.assertEqual(eco.stop_frame(click, 2, until)[0], bytes(len(click)))
+
+    def test_polite_interruptions(self):
+        self.assertTrue(eco.stop_voice("por favor oye detente", False))
+        self.assertFalse(eco.stop_voice("no te detengas", True))

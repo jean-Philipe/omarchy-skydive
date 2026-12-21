@@ -127,7 +127,7 @@ class Project(unittest.TestCase):
     def test_mail_resume_after_first_thread(self):
         self.s.observe("Ve a mi correo")
         self.s.observe("Revisa si se me olvidó responder algo")
-        self.s.events.put((self.proc, "first-reviewed"))
+        self.s.events.put((self.proc, ("reviewed", "un hilo")))
         self.s.tick()
         self.s.observe("continúa")
         self.s.observe("continúa")
@@ -176,3 +176,35 @@ class Project(unittest.TestCase):
         self.s.observe("compara las dos ventanas")
         self.assertNotIn("Correo", self.s.task.brief())
         self.assertIn("ventanas", self.s.task.brief())
+
+    def test_mail_progress_across_two_connections(self):
+        from io import StringIO
+
+        self.s.observe("revisa los tres correos de hoy y dime si falta responder")
+        self.proc.stdout = StringIO(
+            "[SKYDIVE TEXT] Revisé el primer correo de ejemplo@example.org.\n" * 2
+        )
+        self.s.watch(self.proc)
+        self.s.tick()
+        self.connect("continúa")
+        self.assertIn("un hilo", self.s.task.brief())
+        self.proc.stdout = StringIO(
+            "[SKYDIVE TEXT] Ya revisé dos correos de ejemplo@example.org.\n" * 2
+        )
+        self.s.watch(self.proc)
+        self.s.tick()
+        self.connect("continúa")
+        self.proc.stdin.write.assert_called_once()
+        note = self.proc.stdin.write.call_args.args[0]
+        for field in (
+            '"cantidad": "tres"',
+            "hoy",
+            "dos correos",
+            "solo lectura",
+            "esperan mi respuesta",
+        ):
+            self.assertIn(field, note)
+        self.assertNotIn("example", note)
+        self.s.observe("revisa los dos correos de ayer")
+        self.assertNotIn("avance", self.s.task.facts)
+        self.assertEqual(self.s.task.facts["período"], "ayer")

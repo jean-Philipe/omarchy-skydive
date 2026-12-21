@@ -196,7 +196,7 @@ def voice_command(text, final):
 def stop_voice(text, final):
     """Only explicit local stop requests can flush the speech queue."""
     words = normalize(text)
-    if re.match(r"^(?:oye |asistente |por favor )?detente\b", words) or words in {
+    if re.match(r"^(?:por favor )?(?:oye |asistente )?detente\b", words) or words in {
         "quiero que pares",
         "quiero que te detengas",
         "para de hablar con voz",
@@ -229,6 +229,9 @@ REVIEW = re.compile(
     r"\b(?:revis(?:a|ar|es|emos)|mira(?:r)?|busca(?:r)?|comprueba|verifica|lee|analiza|investiga|compara|averigua|encuentra|dime si|fíjate)\b"
 )
 REPLY = re.compile(r"\b(?:respond\w*|contest\w*|respuesta\w*)\b")
+MAIL_COUNT = re.compile(
+    r"\b(?:los |estos |últimos |primeros )?(dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|[2-9]|10) (?:correos|mensajes|hilos)\b"
+)
 MAIL_GOAL = "Identificar conversaciones que esperan mi respuesta. Verificar quién escribió último, si me piden algo y si ya respondí."
 MAIL_SCOPE = "Revisión de solo lectura. Una conversación no completa una revisión plural. Respeta los límites indicados, vuelve a la lista, contrasta los hilos restantes y al final indica cobertura y pendientes. Si falta el alcance, pregúntalo. No redactes, envíes, archives ni cambies etiquetas."
 
@@ -313,6 +316,17 @@ class Task:
         ):
             if re.search(r"\b(?:no revises|no busques|no mires|no quiero)\b", text):
                 return
+            count = MAIL_COUNT.search(text)
+            period = re.search(
+                r"\b(?:hoy|ayer|esta semana|este mes|últimos (?:siete|tres|cinco|diez) días)\b",
+                text,
+            )
+            if reviewing and any(
+                m and m.group(idx) != self.facts.get(key)
+                for key, m, idx in (("período", period, 0), ("cantidad", count, 1))
+            ):
+                # A new scope invalidates earlier progress.
+                self.facts.pop("avance", None)
             if not reviewing:
                 self.clear()
                 self.facts["aplicación"] = "Correo"
@@ -330,11 +344,10 @@ class Task:
                 self.facts["límite"] = (
                     "Hay una restricción específica. No ampliar la revisión. Si no está clara, confirmar antes de seguir."
                 )
-            if match := re.search(
-                r"\b(?:hoy|ayer|esta semana|este mes|últimos (?:siete|tres|cinco|diez) días)\b",
-                text,
-            ):
-                self.facts["período"] = match.group()
+            if period:
+                self.facts["período"] = period.group()
+            if count:
+                self.facts["cantidad"] = count[1]
             self.activity_after_goal()
             return
         if SECRET.search(text) or mail:
@@ -497,7 +510,7 @@ class Session:
             from replies import Replies
 
         replies = Replies(
-            first_reviewed=lambda: self.events.put((proc, "first-reviewed"))
+            reviewed=lambda count: self.events.put((proc, ("reviewed", count)))
         )
         for line in proc.stdout:
             if text := replies.feed(line):
@@ -545,10 +558,11 @@ class Session:
             if kind == "exit":
                 self.close()
                 continue
-            if kind == "first-reviewed":
+            if isinstance(kind, tuple) and kind[0] == "reviewed":
                 if self.task.facts.get("aplicación") == "Correo":
+                    # Absolute counts only. Repeated labels must never increment the total.
                     self.task.facts["avance"] = (
-                        "Se informó la revisión de un hilo. Comprueba en pantalla qué queda por revisar. No se ha verificado la lista completa."
+                        f"Se informó la revisión de {kind[1]}. Comprueba en pantalla qué queda por revisar. No se ha verificado la lista completa."
                     )
                     self.task.activity()
                 continue
@@ -672,6 +686,16 @@ class Wake:
             return True
 
 
+def stop_frame(data, now, admit_until):
+    """Pass quiet speech to the stop recognizers without opening the remote microphone."""
+    samples = array("h", data)
+    peak = max(map(abs, samples), default=0)
+    # Reject isolated clicks. Keep quiet consonants after a voiced block.
+    if peak >= 650 or (peak >= 160 and sum(map(abs, samples)) >= 28 * len(samples)):
+        admit_until = now + 0.32
+    return (data if now < admit_until else bytes(len(data))), admit_until
+
+
 def suppress_echo(path, data):
     # The endpoint lives inside the indicator's private runtime directory.
     # A missing or slow synthesizer must never block the local stop command.
@@ -780,10 +804,7 @@ def main():
             # A peak can admit audio to ASR but never directly cancel a reply.
             if playing and not headphones.exists():
                 data = suppress_echo(speaking.with_name("echo.sock"), data)
-                if max(map(abs, array("h", data)), default=0) >= 650:
-                    admit_until = time.monotonic() + 0.24
-                elif time.monotonic() >= admit_until:
-                    data = bytes(len(data))
+                data, admit_until = stop_frame(data, time.monotonic(), admit_until)
             final, text = speech.feed(data)
             now = time.monotonic()
             command = voice_command(text, final)

@@ -1,4 +1,34 @@
-# Qué se comprobó en la versión 0.1.0
+# Pruebas y límites
+
+## v0.2.0 Beta 1
+
+Se ejecutaron 80 pruebas en el entorno con NumPy. Cubren la instalación, los modos de escucha, la cola de reproducción, los atajos, la memoria y la verificación de texto. Sin NumPy, la comprobación del filtro de eco se omite.
+
+### Prueba de instalación local
+
+Se usó un directorio personal temporal vacío con un archivo de atajos de prueba. Se reutilizaron binarios locales de Freefall 0.13.3 tras comprobar sus huellas contra el registro de instalación. Se empaquetaron de nuevo y se ajustó la huella únicamente en memoria para ese ensayo. Las llamadas a Hyprland y systemd se simularon. La instalación, actualización y desinstalación restauraron el contenido original de los atajos. Esta prueba no valida la descarga, la integración gráfica en otra máquina ni las credenciales de una cuenta nueva.
+
+### Reconocimiento durante la lectura
+
+Se generaron voces F2 y F3 en español con Supertonic y CUDA. Se inyectó audio mono de 16 kHz en bloques de 40 ms al filtro y a los dos reconocedores locales. Cada grupo incluyó 24 órdenes de interrupción o apagado y 24 frases de control. Se reutilizaron las mismas frases con dos intensidades y ruido gaussiano. El ruido se expresa como desviación estándar relativa al pico de la voz.
+
+| Muestra | Órdenes correctas | Interrupciones en frases de control |
+|---|---:|---:|
+| Antes del ajuste, picos 480 y 5000, ruido 2,5 % | 12/24 | 0/24 |
+| Beta, mismos audios | 24/24 | 0/24 |
+| Beta, picos 550 y 3800, ruido 4,5 % | 23/24 | 0/24 |
+
+Una muestra de «para de hablar con voz» se transcribió con una negación inicial y no apagó la voz. La prueba usa audio sintético e incluye frases utilizadas durante el ajuste. Los porcentajes no predicen el rendimiento con un micrófono real. El reconocimiento de español con Vosk usa la biblioteca local de CPU.
+
+### Tareas de varios pasos
+
+Una prueba con tres correos ficticios simuló la salida del agente, el paso por dos reconexiones y la repetición de etiquetas de progreso. El cliente conservó el alcance y la última cifra declarada, evitó contar dos veces el mismo aviso y descartó el avance al cambiar el alcance. Se comprobó el resumen enviado al agente. Queda pendiente validar el desempeño del propio agente en un buzón de prueba con una cuenta autorizada.
+
+### Demostración
+
+[Vídeo vertical con voces sintéticas](demo.mp4). El audio de las órdenes se procesó de forma aislada con el reconocedor. La visualización sigue sus tiempos de detección. La mezcla de audio y el corte de la respuesta se prepararon para el vídeo. No se grabó un escritorio personal ni se abrió una conexión a Skydive.
+
+## Ensayos anteriores desde v0.1.0
 
 Pruebas del 20 de diciembre de 2026 en Omarchy 4.5, Hyprland 0.56, Linux x86_64 y Freefall 0.13.3. Los tiempos corresponden a ejecuciones individuales e incluyen la latencia de red. No son una comparación de rendimiento con una aplicación oficial.
 

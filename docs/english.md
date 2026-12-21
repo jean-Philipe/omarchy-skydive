@@ -30,3 +30,9 @@ Every connection starts with text output. Stop the client before setup. Run `./s
 For spoken answers, install `./setup-tts --cuda` on compatible NVIDIA systems or `./setup-tts` for CPU. Say “háblame por voz” while connected or run `skydive voice-on`. Say “detente” to interrupt this answer or “solo texto” to unload the voice. Use `skydive voice-off` for immediate text mode. These controls do not stop desktop actions.
 
 With recognition installed, “continúa” can recall a short task summary, including some automatically detected review requests. Summaries can be sent to the agent on reconnection and expire after 30 minutes of inactivity. Say “olvida la tarea” to clear the summary or stop the service.
+
+## Beta 0.2.0
+
+The [30-second video](demo.mp4) is an edited visualization of local recognition using synthetic Spanish voices. It does not show live account access. The first beta was checked with a temporary user profile and simulated desktop services. A second physical machine and real-room microphone testing are still pending.
+
+The installer expects a regular file at `~/.config/hypr/bindings.lua`, a home path without spaces and three available shortcuts. Optional speech playback needs `uv`. CPU synthesis is available without NVIDIA hardware. The CUDA option targets CUDA 12 and cuDNN 9. If voice interruption fails, use **Super + Alt + C** to cancel playback or **Super + Alt + Esc** to shut down the client.

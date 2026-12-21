@@ -1,6 +1,10 @@
-# Omarchy Skydive
+# Omarchy Skydive · v0.2.0 Beta 1
 
 **Habla con tu escritorio. Recibe la respuesta por escrito.** Pulsa **Super + Alt + V**, espera la onda verde y pide «abre Wikipedia y busca el sistema solar». Puedes ver al agente mover el puntero, escribir y cambiar de ventana. **Super + Alt + Esc** detiene la sesión completa.
+
+[Ver demo de voz · MP4, 30 s](docs/demo.mp4) · [Compatibilidad y preguntas frecuentes](docs/guia-beta.md) · [Notas de la beta](docs/v0.2.0-beta.1.md)
+
+La demo visualiza órdenes de voz sintéticas en una prueba local editada. Las [capturas del escritorio](docs/validacion.md) corresponden a un ensayo anterior con el servicio real.
 
 [English instructions](docs/english.md) · [Pruebas y límites](docs/validacion.md) · [Seguridad](SECURITY.md) · [Contribuir](CONTRIBUTING.md)
 
@@ -25,7 +29,7 @@ El modo de respuesta y el micrófono son independientes. **En la oficina**, deja
 
 ## Instalación
 
-Probado en Omarchy 4.5 con Hyprland 0.56 y configuración Lua. Se necesitan una sesión gráfica activa, systemd de usuario, PipeWire con compatibilidad PulseAudio y el lanzador de Omarchy. Instala los paquetes que te falten desde Omarchy.
+Probado en Omarchy 4.5 con Hyprland 0.56 y configuración Lua. Se necesitan una sesión gráfica activa, systemd de usuario, PipeWire con compatibilidad PulseAudio y el lanzador de Omarchy. Instala los paquetes que te falten desde Omarchy. Si descargaste el archivo de la beta, extráelo y ejecuta los dos comandos de `manage` dentro de esa carpeta. El comando `git clone` obtiene la rama predeterminada y puede corresponder a otra versión.
 
 ```bash
 omarchy pkg add git curl python python-gobject python-cairo gtk4 gtk4-layer-shell grim wtype libpulse wireplumber libnotify procps-ng
@@ -56,7 +60,7 @@ Los comandos cortos requieren `~/.local/bin` en el PATH. En el modo original la 
 
 ## Prueba «continúa» sin abrir tu correo
 
-Abre una lista de tres conversaciones ficticias en una ventana de prueba. Pide «revisa los correos de hoy y dime si me queda alguno por responder». El borde violeta indica que hay un resumen local. Si la revisión se detiene, di «continúa». Comprueba que vuelva a la lista y que indique qué hilos pudo verificar. El resumen puede conservar el propósito de la revisión y una señal de avance. La cobertura depende de lo que el agente vea y haga. [Consulta los límites de la memoria](docs/voz-local.md#retomar-una-tarea).
+Con Vosk instalado, abre una lista de tres conversaciones ficticias en una ventana de prueba. Pide «revisa los tres correos de hoy y dime si me queda alguno por responder». El borde violeta indica que hay un resumen local. Si la revisión se detiene, di «continúa». Comprueba que vuelva a la lista y que indique qué hilos pudo verificar. El resumen puede conservar el propósito de la revisión y una señal de avance. La cobertura depende de lo que el agente vea y haga. [Consulta los límites de la memoria](docs/voz-local.md#retomar-una-tarea).
 
 ## Qué hace la adaptación
 

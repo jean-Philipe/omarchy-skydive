@@ -71,11 +71,19 @@ def _payload(line):
     return texts
 
 
+_REVIEWED = re.compile(
+    r"^(?:ya )?(?:revisé|he revisado|revisamos|terminé de revisar|comprobé) "
+    r"(el primer|un|uno de los|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|[1-9]|10) "
+    r"(hilos?|mensajes?|correos?)\b",
+    re.I,
+)
+
+
 class Replies:
     """One instance per reader. Only short-lived fingerprints survive feed()."""
 
-    def __init__(self, clock=time.monotonic, first_reviewed=None):
-        self.first_reviewed = first_reviewed
+    def __init__(self, clock=time.monotonic, reviewed=None):
+        self.reviewed = reviewed
         self.clock = clock
         self._recent = {}
 
@@ -91,13 +99,15 @@ class Replies:
             if any(unicodedata.category(c).startswith("C") for c in clean):
                 continue
             text = " ".join(clean.split())
-            # A filtered mail label can still supply a fixed progress bit. Never forward its text.
-            if self.first_reviewed and re.search(
-                r"\b(?:revisé|he revisado|ya revisamos|terminé de revisar|comprobé) (?:el primer|un|uno de los) (?:hilos?|mensajes?|correos?)\b",
-                text,
-                re.I,
-            ):
-                self.first_reviewed()
+            # Extract only a bounded count from a completed reply, never names or subjects.
+            if self.reviewed and (match := _REVIEWED.match(text)):
+                count = match[1].lower()
+                noun = match[2].lower()
+                self.reviewed(
+                    "un hilo"
+                    if count in {"el primer", "un", "uno de los", "1"}
+                    else f"{count} {noun}"
+                )
             if (
                 not any(c.isalpha() for c in text)
                 or _UNSAFE.search(text)
