@@ -27,8 +27,14 @@ Cada conexión comienza en texto. Una voz cercana puede activar el reconocimient
 
 ## Edición de correo
 
-El adaptador Wayland reconoce Gmail por el título de la ventana activa. Necesita que la aplicación exponga su árbol de accesibilidad mediante AT-SPI y que el editor tenga una etiqueta reconocida en español o inglés. Usa una ventana independiente, con un único borrador. El contenido del campo se compara en memoria antes y después de cada inserción. Una huella temporal del identificador del cuerpo permite detectar cambios de editor. No se usa el portapapeles.
+El adaptador reconoce Gmail y Outlook web por el título de la ventana. Es una heurística. Los títulos personalizados, otro idioma o un editor que exponga campos distintos pueden impedir el reconocimiento. Mantén supervisión y realiza tú cualquier envío, programación, descarte o cierre con el cliente detenido.
 
-Durante una composición reconocida se bloquean los clics automáticos, las teclas de activación y los atajos ajenos a la selección y navegación permitidas. Una vez asociado el cuerpo, la sesión restringe también las entradas hacia otras ventanas. Detén el cliente para cambiar de tarea. Si el campo es ambiguo o cambia el foco durante la escritura, puede quedar texto parcial. El cliente pausa nuevas inserciones y evita repetir la operación. Revisa personalmente los cambios antes de seguir.
+En correo reconocido se restringen las operaciones estructuradas al cuerpo identificado mediante AT-SPI. Antes de fijar un cuerpo se permite insertar una línea en el asunto enfocado. El adaptador conserva una huella temporal del destino y comprueba la ventana y el foco. No garantiza que el contenido siga siendo el mismo si la aplicación reutiliza un editor. Reinicia la sesión al cambiar de borrador.
 
-La detección depende del título, la estructura accesible, el idioma y la ruta de entrada de Freefall. Una ventana emergente sin identificar, otro proveedor, una vista incrustada o una ruta de entrada distinta pueden quedar fuera de esta protección. Los campos con formato complejo pueden fallar al comparar el texto. La comprobación valida el texto recibido del agente y no puede detectar una frase que ya llegó incompleta. La pantalla y el micrófono se siguen compartiendo en la sesión remota. Mantén la supervisión y realiza personalmente las acciones de envío.
+## Operaciones de accesibilidad
+
+El cliente interpreta una petición `[[UI]]` con JSON estricto. El contenido de una página puede intentar inducir al agente a emitir órdenes. Estas operaciones no ejecutan scripts ni usan el portapapeles. La protección de campos de contraseña depende de la información de accesibilidad de la aplicación. La escritura ordinaria y los clics del agente fuera del protocolo tienen otras comprobaciones. No uses la sesión para introducir secretos.
+
+La edición comprueba el resultado textual. Si falla antes de escribir, revisa el destino o precisa la petición. Si falla durante la escritura, puede quedar texto parcial. La pausa evita repetir a ciegas. Detén el cliente, comprueba los cambios y corrige o deshaz manualmente antes de volver a activarlo. El reemplazo completo puede perder formatos y la instrucción de pedir autorización depende del agente.
+
+El texto puede ser visible localmente en argumentos de procesos y a través de AT-SPI. La sesión en vivo sigue compartiendo pantalla y micrófono. Usa [la práctica local](docs/practica.html) con datos ficticios y consulta los [límites de edición](docs/edicion.md).

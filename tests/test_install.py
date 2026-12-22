@@ -97,6 +97,7 @@ class Install(unittest.TestCase):
             "blender-context.txt",
             "eco.py",
             "draft.py",
+            "textops.py",
         ]:
             p = m.BASE / name
             p.unlink()
@@ -111,6 +112,7 @@ class Install(unittest.TestCase):
         m.upgrade()
         self.assertEqual(m.BIND.read_bytes(), original)
         self.assertTrue((m.BASE / "draft.py").is_file())
+        self.assertTrue((m.BASE / "textops.py").is_file())
         self.assertEqual((m.BASE / "freefall-wayland.bin").read_bytes(), b"legacy")
         self.assertEqual(
             helper.read_bytes(), (m.SOURCE / "wayland_keys.py").read_bytes()

@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from files.replies import Replies
+from files.replies import Replies, voice_denial
 
 PREFIX = "[ 3.22s] [SKYDIVE -> CLIENT] computer.commands: "
 LABEL = "[SKYDIVE TEXT] "
@@ -20,6 +20,16 @@ class ReplyTests(unittest.TestCase):
     def setUp(self):
         self.now = 1
         self.read = Replies(clock=lambda: self.now).feed
+
+    def test_do_not_speak_sky_greetings(self):
+        for phrase in ("Di Hey Sky", "Hola Sky", "Hola, Sky"):
+            self.assertIsNone(self.read(packet(phrase)))
+
+    def test_local_speech_conflict(self):
+        self.assertTrue(voice_denial("No puedo activar la voz."))
+        self.assertFalse(voice_denial("No puedo activar la cámara."))
+        self.assertFalse(voice_denial("No puedo hablar de eso."))
+        self.assertFalse(voice_denial("Voz activada."))
 
     def test_spoken_reply(self):
         self.assertEqual(self.read(LABEL + "@label ¿Me  oyes?\n"), "¿Me oyes?")

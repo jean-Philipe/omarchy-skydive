@@ -1,4 +1,4 @@
-# Omarchy Skydive · v0.2.0 Beta 1
+# Omarchy Skydive
 
 **Habla con tu escritorio. Recibe la respuesta por escrito.** Pulsa **Super + Alt + V**, espera la onda verde y pide «abre Wikipedia y busca el sistema solar». Puedes ver al agente mover el puntero, escribir y cambiar de ventana. **Super + Alt + Esc** detiene la sesión completa.
 
@@ -19,8 +19,8 @@ La demo visualiza órdenes de voz sintéticas en una prueba local editada. Las [
 |---|---|---|
 | Trabajar en silencio | Instalación básica | Cada conexión empieza con respuestas en texto |
 | Volver a la escucha local tras una pausa | `./setup-voice` y `skydive auto` | En azul, pulsa el atajo para reconectar. En verde, el atajo detiene el servicio |
-| Exigir una frase en espera | `./setup-voice` y `skydive phrase` | Di «oye asistente» y espera el verde |
-| Oír respuestas cuando las pidas | Instala [reconocimiento y síntesis](docs/voz-local.md#respuestas-habladas) | En verde di «háblame por voz». «Detente» corta la lectura. «Solo texto» apaga la voz |
+| Exigir una frase en espera | `./setup-voice` y `skydive phrase` | Di «Hey Sky», «Hola Sky» u «oye asistente» y espera el verde |
+| Oír respuestas cuando las pidas | Instala [reconocimiento y síntesis](docs/voz-local.md#respuestas-habladas) | En azul o verde di «Hey Sky, ¿puedes hablar?». En verde también sirve «háblame en voz alta». «Detente» corta la lectura. «Solo texto» apaga la voz |
 | Retomar una tarea | Instala `./setup-voice` | Di «modo proyecto», concreta el objetivo y más adelante di «continúa». «Olvida la tarea» borra el resumen |
 
 El modo de respuesta y el micrófono son independientes. **En la oficina**, deja la salida en texto. Con síntesis instalada, `skydive voice-off` vuelve al texto sin hablar. Si necesitas garantizar silencio ante conversaciones cercanas, mantén silenciada la salida de audio del equipo.
@@ -34,7 +34,7 @@ Probado en Omarchy 4.5 con Hyprland 0.56 y configuración Lua. Se necesitan una 
 ```bash
 omarchy pkg add \
   git curl python python-gobject python-cairo \
-  gtk4 gtk4-layer-shell grim wtype \
+  gtk4 gtk4-layer-shell at-spi2-core grim wtype \
   libpulse wireplumber libnotify procps-ng
 git clone https://github.com/jean-Philipe/omarchy-skydive.git
 cd omarchy-skydive
@@ -61,9 +61,26 @@ Ejecuta el instalador con tu usuario. Revisa los archivos antes de instalar. Des
 
 Los comandos cortos requieren `~/.local/bin` en el PATH. En el modo original la escucha es continua durante la sesión activa, sin palabra de activación. El límite local es de 24 horas y el servidor puede cortar antes. Si se pierde la conexión, revisa el indicador antes de volver a iniciar. El indicador se anima con el volumen, incluso con ruido ambiental.
 
-## Edición protegida en Gmail
+## Editar y navegar con la voz
 
-Abre el borrador en Chromium y coloca el cursor en el cuerpo antes de dictar. El cliente intenta comprobar el campo y el texto mediante AT-SPI. La edición queda asociada a ese cuerpo durante la sesión. **Detén Skydive con Super + Alt + Esc antes de enviar, programar, descartar, cerrar o cambiar de borrador.** Esas acciones son manuales. Si aparece un aviso de edición pausada, revisa el texto antes de reiniciar. [Requisitos y límites](SECURITY.md#edición-de-correo).
+En `main` puedes pedir cambios precisos en campos accesibles de distintas aplicaciones. Para practicar, abre la [página de ejemplo](docs/practica.html) desde tu copia del repositorio en Chromium o Edge.
+
+```bash
+xdg-open docs/practica.html
+```
+
+1. Pulsa **Super + Alt + V** y espera la onda verde.
+2. Pide «En Notas cambia dos por cuatro».
+3. Pide «En Itinerario cambia Lago por Río cristalino y conserva la lista».
+4. Pide «Muéstrame el título Resumen». Comprueba que siguen los cuatro destinos.
+
+El cliente puede localizar campos por su etiqueta, seleccionar una frase, cambiar una o varias coincidencias e insertar párrafos. Si el texto se repite, indica qué fragmento lo distingue o pide cambiar todas las apariciones. [Cómo funciona y qué se ha probado](docs/edicion.md).
+
+### Gmail y Outlook web
+
+Coloca el cursor en el cuerpo del borrador. Pide «Cambia solo esta frase» o «Separa el texto seleccionado en tres párrafos». Reemplazar el cuerpo completo puede eliminar formato, firmas o citas. Pídelo expresamente si es lo que quieres.
+
+**Detén Skydive con Super + Alt + Esc antes de enviar, programar, descartar, cerrar o cambiar de borrador.** Haz esas acciones personalmente. Si se pausa la edición, revisa el texto antes de reintentar. [Protecciones y límites](SECURITY.md#edición-de-correo).
 
 ## Prueba «continúa» sin abrir tu correo
 

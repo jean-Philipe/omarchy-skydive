@@ -11,6 +11,8 @@ base = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(base))
 module = runpy.run_path(str(base / "freefall-wayland"))
 if args[:3] != ["-s", "45", "--"] or len(args) != 4:
+    if any(module["formatted"](arg) for arg in args):
+        sys.exit(1)
     if module["mail_event"]({"op": "unknown"}, 0, set()):
         sys.exit(1)
     os.execv("/usr/bin/wtype", ["wtype", *args])

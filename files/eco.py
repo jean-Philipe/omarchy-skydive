@@ -83,6 +83,37 @@ class Speech:
         )
         if not self.stop_rec:
             raise RuntimeError("voz")
+        # The general Spanish decoder tends to split the English name into words.
+        # Keep a separate vocabulary with near misses. It cannot supply a command.
+        greetings = [
+            "hey sky puedes hablar",
+            "hola sky puedes hablar",
+            "hey sky puedes hablarme",
+            "hola sky puedes hablarme",
+            "hey sky",
+            "hola sky",
+            "ey sky",
+            "eh sky",
+            "hola es sky",
+            "hey es sky",
+            "hola",
+            "hey",
+            "hola qué hay",
+            "hola cómo estás",
+            "hola es que",
+            "hay que",
+            "hola skype",
+            "hola soy",
+            "muy bien",
+            "hoy",
+            "es",
+            "el cielo",
+            "[unk]",
+        ]
+        self.greeting = lib.vosk_recognizer_new_grm(
+            model, 16000, json.dumps(greetings, ensure_ascii=False).encode()
+        )
+
         self.stop_hits = 0
         self.last_stop = None
 
@@ -93,6 +124,8 @@ class Speech:
         return results[0]["text"] if results else ""
 
     def reset(self):
+        if self.greeting:
+            self.lib.vosk_recognizer_reset(self.greeting)
         self.lib.vosk_recognizer_reset(self.rec)
         self.lib.vosk_recognizer_reset(self.stop_rec)
         self.stop_hits = 0
@@ -120,7 +153,9 @@ class Speech:
         self.last_stop = action
         return action if self.stop_hits >= 3 else None
 
-    def feed(self, data):
+    def feed(self, data, listen_sky=True):
+        if listen_sky and self.greeting:
+            self.lib.vosk_recognizer_accept_waveform(self.greeting, data, len(data))
         end = self.lib.vosk_recognizer_accept_waveform(self.rec, data, len(data))
         if end < 0:
             raise RuntimeError("audio")
@@ -129,6 +164,22 @@ class Speech:
                 "alternatives"
             ]
             text = results[0]["text"] if results else ""
+            if self.greeting:
+                if listen_sky and text:
+                    hint = json.loads(
+                        self.lib.vosk_recognizer_final_result(self.greeting)
+                    ).get("text", "")
+                    text = sky_result(text, hint, [r["text"] for r in results[1:]])
+                self.lib.vosk_recognizer_reset(self.greeting)
+            # Resolve a known Spanish homophone only for a bounded local control.
+            if text == "hoy asistente" and any(
+                r["text"] == "oye asistente" for r in results[1:]
+            ):
+                text = "oye asistente"
+            elif text.startswith("hoy asistente "):
+                rest = text.removeprefix("hoy asistente ")
+                if rest == "desconecta" or voice_command(rest, True) == "voice_on":
+                    text = "oye asistente " + rest
             # eSpeak Spanish often splits the English brand into two words.
             if text.endswith("abrir octubre") or text.endswith("abre octubre"):
                 variant = text.removesuffix("octubre") + "y octubre"
@@ -177,16 +228,67 @@ def normalize(text):
     return " ".join(text.lower().split()).strip("¿?¡!.,: ")
 
 
+SKY_PREFIX = re.compile(r"^(?:hey|ey|hei|hola),? (?:sky|sk[aá]i|esc[aá]i)(?=$|,? )")
+SKY_HINT = re.compile(r"^(?:hey|ey|eh|hola) (?:es )?sky\b")
+# Spanish spellings from the unrestricted decoder are never triggers by themselves.
+SKY_CANDIDATE = re.compile(
+    r"^(?:(?:hey|ey|eh|hola|o la|o las|oh las|olas|seis|ella) )?"
+    r"(?:y )?(?:es )?(?:cae|kai|caí|gay|sgae|esca y|ska y|yesca y|e isla y|en ska y)(?= |$)"
+)
+
+
+def canonical_wake(text):
+    return SKY_PREFIX.sub("oye asistente", normalize(text)).replace(
+        "oye asistente, ", "oye asistente ", 1
+    )
+
+
+def sky_result(text, hint, alternatives=()):
+    match = SKY_CANDIDATE.match(text)
+    if not match or not SKY_HINT.match(hint):
+        return text
+    # A single syllable needs evidence of the full greeting in another hypothesis.
+    if " " not in match[0] and not any(
+        " " in alt and SKY_CANDIDATE.fullmatch(alt) for alt in alternatives
+    ):
+        return text
+    rest = text[match.end() :].strip()
+    if not rest:
+        return "oye asistente" if SKY_HINT.fullmatch(hint) else text
+    # Never skip unknown words or negations to extract a command.
+    if (
+        voice_command("oye asistente " + rest, True)
+        or resume_request(rest)
+        or standby_request(rest)
+        or intent(rest)
+    ):
+        return "oye asistente " + rest
+    return text
+
+
 def voice_command(text, final):
-    words = normalize(text).removeprefix("oye asistente ").removesuffix(" por favor")
+    request = canonical_wake(text)
+    words = (
+        re.sub(r"^(?:oye asistente,? )?(?:por favor,? )?", "", request)
+        .lstrip("¿¡")
+        .removesuffix(" por favor")
+        .rstrip(",")
+    )
     words = re.sub(r"\bvos\b", "voz", words)
+    # A short question can be addressed to someone else in a shared room.
+    if (
+        final
+        and request.startswith("oye asistente ")
+        and words in {"puedes hablar", "puedes hablarme", "me puedes hablar"}
+    ):
+        return "voice_on"
     if final and re.fullmatch(
-        r"(?:h[áa]blame (?:por|con) voz|activa (?:la )?voz|quiero que me hables (?:por|con) voz)",
+        r"(?:activa (?:la )?voz|(?:h[áa]blame|habla me|habla|puedes hablarme|(?:me )?puedes hablar|quiero que me hables?|resp[oó]ndeme|l[eé]eme) (?:en voz alta|(?:por|con) voz))",
         words,
     ):
         return "voice_on"
     if re.fullmatch(
-        r"(?:(?:para|deja|pare|dejes) de hablar(?: (?:por|con) voz)?|no me hables(?: (?:por|con) voz)?|apaga (?:la )?voz|desactiva (?:la )?voz|(?:s[oó]lo|vuelve a) texto|modo texto)",
+        r"(?:(?:(?:para|deja|pare|dejes) de hablar|no me hables|no quiero que me hables)(?: (?:por|con) voz| en voz alta)?|apaga (?:la )?voz|desactiva (?:la )?voz|(?:s[oó]lo|vuelve a) texto|modo texto)",
         words,
     ):
         return "voice_off"
@@ -195,7 +297,7 @@ def voice_command(text, final):
 
 def stop_voice(text, final):
     """Only explicit local stop requests can flush the speech queue."""
-    words = normalize(text)
+    words = canonical_wake(text).removeprefix("oye asistente ")
     if re.match(r"^(?:por favor )?(?:oye |asistente )?detente\b", words) or words in {
         "quiero que pares",
         "quiero que te detengas",
@@ -224,7 +326,7 @@ RESUME = {
     "retoma la tarea",
     "sigue revisando",
 }
-MAIL = re.compile(r"\b(?:correos?|gmail|g mail|bandeja de entrada|e ?mails?)\b")
+MAIL = re.compile(r"\b(?:correos?|gmail|g mail|outlook|bandeja de entrada|e ?mails?)\b")
 REVIEW = re.compile(
     r"\b(?:revis(?:a|ar|es|emos)|mira(?:r)?|busca(?:r)?|comprueba|verifica|lee|analiza|investiga|compara|averigua|encuentra|dime si|fíjate)\b"
 )
@@ -238,22 +340,43 @@ MAIL_SCOPE = "Revisión de solo lectura. Una conversación no completa una revis
 
 def resume_request(text):
     return (
-        normalize(text).removeprefix("oye asistente ").removesuffix(" por favor")
+        canonical_wake(text).removeprefix("oye asistente ").removesuffix(" por favor")
         in RESUME
     )
 
 
+def standby_request(text):
+    return canonical_wake(text).removeprefix("oye asistente ").removesuffix(
+        " por favor"
+    ) in {
+        "desconecta",
+        "para de escuchar",
+        "deja de escuchar",
+        "deja de escucharme",
+        "vuelve a espera",
+    }
+
+
 def intent(text, phrase="", active=False):
-    text = normalize(text)
+    text = canonical_wake(text)
     prefix = phrase or "oye asistente"
-    if not phrase and text in ("hola asistente", "asistente", "activa el asistente"):
+    if not phrase and text in (
+        "hola asistente",
+        "asistente",
+        "activa el asistente",
+        "hoy asistente",
+    ):
         return ("remote", "")
-    if text == "oye asistente desconecta":
+    if standby_request(text):
         return None
     if text == prefix:
         return ("remote", "")
-    if text.startswith(prefix + " "):
-        text = text[len(prefix) + 1 :]
+    if text.startswith((prefix + " ", prefix + ", ")):
+        body = text[len(prefix) :].lstrip(", ")
+        # Preserve the addressee when it is required for a local voice request.
+        if voice_command(text, True) == "voice_on" and not voice_command(body, True):
+            return "remote", text
+        text = body
     elif phrase or not (
         PROJECT.match(text)
         or (active and resume_request(text))
@@ -293,7 +416,7 @@ class Task:
 
     def observe(self, text):
         self.expire()
-        text = normalize(text).removeprefix("oye asistente ")
+        text = canonical_wake(text).removeprefix("oye asistente ")
         if text in END_PROJECT:
             self.clear()
             return
@@ -466,10 +589,19 @@ class Session:
         self.total = 0
         self.ready = False
         self.drag = False
+        self.pending_voice = False
+
+    def request_voice(self, command):
+        if self.ready:
+            self.emit(command)
+        elif self.proc:
+            self.pending_voice = command == "voice_on"
+        self.last = self.clock()
 
     def start(self, prompt):
         self.last = self.starting = self.clock()
-        self.prompt = prompt
+        self.pending_voice = voice_command(prompt, True) == "voice_on"
+        self.prompt = "" if self.pending_voice else prompt
 
         self.ready = self.drag = False
         self.emit("connecting")
@@ -538,7 +670,11 @@ class Session:
             if text := replies.feed(line):
                 print("[SKYDIVE TEXT] " + " ".join(text.splitlines()), flush=True)
                 self.response(proc, text)
-            if line.strip() in ("[OMARCHY] draft:blocked", "[OMARCHY] draft:failed"):
+            if line.strip() == "[OMARCHY] draft:unverified":
+                self.events.put((proc, "draft-unverified"))
+            elif line.strip() == "[OMARCHY] draft:failed":
+                self.events.put((proc, "draft-incomplete"))
+            elif line.strip() == "[OMARCHY] draft:blocked":
                 self.events.put((proc, "draft-stop"))
             elif line.strip() == "[OMARCHY] blender:typing-failed":
                 self.events.put((proc, "typing-failed"))
@@ -593,11 +729,21 @@ class Session:
             if kind == "forgot":
                 self.remind()
                 continue
+            if kind == "draft-unverified":
+                self.send(
+                    "Este intento no escribió nada. No se pudo verificar el campo, la selección o el formato. Si ya tiene foco, no pidas más clics. No descartes el borrador ni repitas la operación automáticamente."
+                )
+                continue
+            if kind == "draft-incomplete":
+                self.send(
+                    "No se pudo verificar el texto completo. Detente. Pide revisar el contenido y reiniciar Skydive antes de otra edición. No vuelvas a escribir."
+                )
+                continue
             if kind == "draft-stop":
                 if self.ready and self.clock() - self.warned >= 12:
                     self.warned = self.clock()
                     self.send(
-                        "Acción de correo bloqueada por el cliente. Detente y no repitas la operación. El usuario debe comprobar el editor y realizar personalmente el envío o cierre."
+                        "El cliente bloqueó un clic o una tecla en correo. No lo repitas. Para una edición pide al usuario enfocar el cuerpo. Si autorizó reemplazar el cuerpo completo, usa la operación field de [[UI]] cuando confirme el foco. Envío y cierre manuales."
                     )
                 continue
             if kind == "typing-failed":
@@ -619,6 +765,9 @@ class Session:
                 self.ready = True
                 self.since = self.last
                 self.emit("live")
+                if self.pending_voice:
+                    self.pending_voice = False
+                    self.emit("voice_on")
                 previous = self.task.active()
                 if self.prompt:
                     self.task.observe(self.prompt)
@@ -672,7 +821,7 @@ class Session:
         self.proc.stdin.close()
         self.proc.stdout.close()
         self.proc = None
-        self.ready = False
+        self.ready = self.pending_voice = False
         self.emit("local")
 
     def seconds(self):
@@ -795,6 +944,7 @@ def main():
     else:
         session.start("")
     partial = ""
+    mute_seen = False
     try:
         while data := source.stdout.read(1280):
             playing = False
@@ -826,6 +976,7 @@ def main():
                 speech.reset()
                 partial = ""
                 was_playing = playing
+                mute_seen = False
             peak = max(map(abs, array("h", data)), default=0)
             try:
                 meter.sendto(bytes([min(255, peak // 32)]), os.environ["SKYDIVE_LEVEL"])
@@ -836,12 +987,16 @@ def main():
             if playing and not headphones.exists():
                 data = suppress_echo(speaking.with_name("echo.sock"), data)
                 data, admit_until = stop_frame(data, time.monotonic(), admit_until)
-            final, text = speech.feed(data)
+            final, text = speech.feed(data, listen_sky=not playing)
             now = time.monotonic()
             command = voice_command(text, final)
-            if session.ready and command == "voice_off":
-                interrupted.touch(mode=0o600)
-                emit("voice_off")
+            if session.proc and final and standby_request(text):
+                session.close()
+            elif session.proc and command == "voice_off":
+                if not mute_seen:
+                    interrupted.touch(mode=0o600)
+                    session.request_voice(command)
+                    mute_seen = True
             elif playing and session.proc:
                 # Recognize stop commands locally, never use the speaker echo as project notes.
                 session.last = now
@@ -852,19 +1007,16 @@ def main():
             elif session.ready and final and stop_voice(text, True):
                 # Also cancel while the model is warming up or between phrases.
                 emit("stop_voice")
-            elif session.ready and command == "voice_on":
-                emit("voice_on")
-                session.last = now
+            elif session.proc and command == "voice_on":
+                session.request_voice(command)
             elif not session.proc and wake.poll():
-                speech.lib.vosk_recognizer_reset(speech.rec)
+                speech.reset()
                 session.start("")
             elif session.proc:
                 if text and (final or text != partial):
                     session.last = now
                 if final and session.ready:
                     session.observe(text)
-                if final and text == "oye asistente desconecta":
-                    session.close()
             elif final and normalize(text) in END_PROJECT:
                 session.observe(text)
             elif final and (order := intent(text, phrase, session.task.active())):
@@ -877,11 +1029,13 @@ def main():
                     )
                 else:
                     session.start(value)
+            if final:
+                mute_seen = False
             partial = "" if final else text
             active = bool(session.proc)
             session.tick()
             if active and not session.proc:
-                speech.lib.vosk_recognizer_reset(speech.rec)
+                speech.reset()
             if int(now - start) != last_report:
                 last_report = int(now - start)
                 seconds = session.seconds()

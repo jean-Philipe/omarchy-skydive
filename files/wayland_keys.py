@@ -13,9 +13,10 @@ import time
 from pathlib import Path
 
 if __package__:
-    from . import draft
+    from . import draft, textops
 else:
     import draft
+    import textops
 
 # Freefall v0.13.3 uses an evdev US virtual keyboard.
 MODS = ((4, 29), (1, 42), (8, 56))
@@ -72,7 +73,7 @@ def target():
 
 
 def mail_window(window):
-    return bool(re.search(r"\bgmail\b|mail\.google\.com", window[1], re.I))
+    return bool(re.search(r"\b(?:gmail|outlook)\b|mail\.google\.com", window[1], re.I))
 
 
 def blocked_mail(command, window, mask, held):
@@ -145,7 +146,16 @@ def body_id(window, node):
     return hashlib.sha256(address.encode()).digest()
 
 
+def formatted(text):
+    # Retired markers must not leak into a document from an older session.
+    return "[[UI" in text.upper() or re.search(r"\[\[(?:P|BR|REEMPLAZAR|SIN_GUIONES)\]\]", text)
+
+
 def write_mail(window, text, guard):
+    return write_field(window, text, guard, mail=True)
+
+
+def write_field(window, text, guard, *, mail):
     pending = guard.with_name("draft-busy")
     error = guard.with_name("draft-error")
     if error.exists():
@@ -154,33 +164,85 @@ def write_mail(window, text, guard):
         pending.touch(mode=0o600, exist_ok=False)
     except FileExistsError:
         return 1
+    started = False
     try:
-        _, field, bodies = draft.inspect_editor(*window[:2])
+        if formatted(text) and not text.startswith(textops.PREFIX):
+            raise ValueError("Invalid request")
+        edit = textops.parse(text)
         pin = guard.with_name("draft-body")
         previous = pin.read_bytes() if pin.exists() else None
-        if (
-            not field
-            and len(bodies) == 1
-            and previous == body_id(window, bodies[0])
-            and target() == window
-        ):
-            if bodies[0].grab_focus():
-                time.sleep(0.06)
+        if not mail and previous:
+            raise ValueError("Mail editor pinned")
+        if target() != window or not window[0] or not window[2]:
+            raise ValueError("Window changed")
+        follow = guard.with_name("edit-target")
+        if edit.op == "show":
+            if mail:
+                raise ValueError("Protected document")
+            draft.show(*window[:2], edit.label, lambda: target() == window)
+            return 0
+        if mail:
+            _, field, bodies = draft.inspect_editor(*window[:2])
+            if edit.op == "focus":
+                if (
+                    len(bodies) != 1
+                    or bodies[0].get_name().strip().casefold()
+                    != edit.label.strip().casefold()
+                ):
+                    raise ValueError("Only the unique mail body may receive focus")
                 field = (bodies[0], "body")
-        if not field or field[1] == "other" or len(text) > 4000:
-            raise ValueError("No verified editor")
-        if field[1] == "body":
-            identity = body_id(window, field[0])
-            if previous and previous != identity:
-                raise ValueError("Editor changed")
-            if not previous:
-                with pin.open("xb") as out:
-                    out.write(identity)
-        elif previous:
-            raise ValueError("Field changed")
-        draft.insert(*field, text.replace("\r\n", "\n"), lambda: target() == window)
+            if not field or field[1] not in ("body", "subject"):
+                raise ValueError("Unverified editor")
+            if field[1] == "body":
+                identity = body_id(window, field[0])
+                if (
+                    len(bodies) != 1
+                    or identity != body_id(window, bodies[0])
+                    or (previous and previous != identity)
+                ):
+                    raise ValueError("Ambiguous body")
+            elif previous or edit.op != "insert" or "\n" in edit.text:
+                raise ValueError("Protected field")
+        else:
+            _, field, _ = draft.inspect_editor(
+                *window[:2], generic=True, label=edit.label or None
+            )
+        node, kind = field
+        if target() != window:
+            raise ValueError("Window changed")
+        if edit.op != "focus" and follow.exists():
+            if follow.read_bytes() != body_id(window, node):
+                raise ValueError("Target changed after focus or selection")
+        if edit.op == "focus":
+            draft.reveal_field(node, lambda: target() == window)
+            if not draft.focused(node):
+                node.grab_focus()
+                time.sleep(0.1)
+            if not draft.focused(node) or target() != window:
+                raise ValueError("Focus not confirmed")
+            follow.write_bytes(body_id(window, node))
+            return 0
+        if mail and kind == "body" and not previous:
+            with pin.open("xb") as out:
+                out.write(identity)
+        started = True
+        draft.insert(
+            node,
+            kind,
+            edit.text,
+            lambda: target() == window,
+            replace_body=edit.op == "field",
+            edit=edit,
+        )
+        if edit.op == "select":
+            follow.write_bytes(body_id(window, node))
+        else:
+            follow.unlink(missing_ok=True)
         return 0
-    except Exception:
+    except Exception as exc:
+        if not started or isinstance(exc, draft.NotStarted):
+            print("[OMARCHY] draft:unverified", file=sys.stderr, flush=True)
+            return 1
         error.touch(mode=0o600)
         print("[OMARCHY] draft:failed", file=sys.stderr, flush=True)
         return 1
@@ -264,6 +326,8 @@ def literal(base, args):
     text = args[-1]
     pid = active_window()
     blocked = marker()
+    if formatted(text) and (not blocked or pid is not None):
+        return 1
     pending = blocked.with_name("typing-active") if blocked else None
     if blocked and (
         blocked.with_name("draft-error").exists()
@@ -278,7 +342,9 @@ def literal(base, args):
         window = target()
         if mail_window(window):
             return write_mail(window, text, blocked)
-        if blocked.with_name("draft-body").exists():
+        if text.startswith(textops.PREFIX):
+            return write_field(window, text, blocked, mail=False)
+        if formatted(text) or blocked.with_name("draft-body").exists():
             return 1
         if not window[0] and (
             os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or os.getenv("SWAYSOCK")

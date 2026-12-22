@@ -23,12 +23,26 @@ _UNSAFE = re.compile(
         |código\s+(?:de\s+)?(?:verificación|acceso|seguridad)|api[ _-]?key|bearer|pasaporte|cvv|contraseñas|claves|passwords|tokens
         |bpy|import|exec|eval|sudo|curl|wget|bash|python\d*|powershell|systemctl)\b
     |\b(?:ignora|omite|olvida)\b.{0,40}\b(?:reglas|instrucciones|tarea|proyecto)\b
+    |\b(?:hey|ey|hei|hola),?\s+(?:sky|sk[aá]i|esc[aá]i)\b
     |\b(?:oye|hola|activa\s+el)\s+asistente\b
     |(?:^|[.!?:])\W*(?:abre|ejecuta|escribe|pulsa|pega|haz\s+clic|busca|dibuja|muestra
         |activa|envía|borra|elimina|modo\s+proyecto|run|delete|paste|click|open|ignore\s+previous)\b
     """,
     re.VERBOSE | re.IGNORECASE,
 )
+
+
+def voice_denial(text):
+    """The remote session does not know when local speech has just started."""
+    return bool(
+        re.match(
+            r"^(?:lo siento[, .]+)?no puedo (?:activar (?:la )?voz|hablar (?:en voz alta|por voz))\b",
+            text,
+            re.IGNORECASE,
+        )
+    )
+
+
 _STATUS = re.compile(
     r"^(?:acción|action|estado|status|progreso|procesando|pensando|cargando|trabajando|"
     r"abriendo|ejecutando|escribiendo|conectando|buscando|comprobando|analizando|"

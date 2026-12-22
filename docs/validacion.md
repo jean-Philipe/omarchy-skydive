@@ -1,5 +1,21 @@
 # Pruebas y límites
 
+## Edición en main después de la beta 1
+
+El 21 de diciembre de 2026 se ejecutaron 116 pruebas automatizadas con `python -B -m unittest discover -s tests` en un entorno con las dependencias opcionales de voz. Se comprobó también el adaptador instalado en sesiones Wayland aisladas con Sway y datos ficticios. Los navegadores usaron perfiles temporales y accesibilidad habilitada.
+
+| Entorno | Comprobaciones satisfactorias |
+| --- | --- |
+| Microsoft Edge | 13 en un formulario de prueba y 5 en la página de práctica |
+| Chromium | 13 en el formulario y 5 en la página de práctica |
+| GTK 3 TextView | 2, sustitución parcial y escritura de párrafos |
+
+Se comprobaron la selección, los acentos, los saltos de párrafo, el texto multilingüe, la conservación de una lista, las coincidencias ambiguas y el rechazo de una contraseña y de un cambio al asunto tras fijar el cuerpo. La [página de práctica](practica.html) permite comprobar el foco, dos sustituciones y el desplazamiento. En las pruebas, la lectura del DOM con depuración local sirvió para contrastar el resultado del adaptador. El cliente distribuido usa AT-SPI.
+
+En Edge se compararon dos maneras de modificar una frase en una lista HTML de cuatro elementos. Al reescribir el cuerpo completo con el adaptador anterior quedaron cero elementos `li` y se registraron 72 eventos `input`. Al reemplazar la frase con el adaptador nuevo quedaron los cuatro elementos y se registraron 14 eventos. La comparación mide estas dos operaciones en esa página. No permite estimar latencia, consumo o fiabilidad general.
+
+Las pruebas enviaron operaciones directamente al adaptador. No se conectó el agente remoto ni se usaron cuentas de correo. El formulario con título de correo simula un editor y no reproduce todas las particularidades de un servicio real. La interpretación de las órdenes de voz y la compatibilidad de cada editor siguen dependiendo del entorno.
+
 ## v0.2.0 Beta 1
 
 Se ejecutaron 80 pruebas en el entorno con NumPy. Cubren la instalación, los modos de escucha, la cola de reproducción, los atajos, la memoria y la verificación de texto. Sin NumPy, la comprobación del filtro de eco se omite.

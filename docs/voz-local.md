@@ -2,14 +2,14 @@
 
 Después de instalar esta versión, ejecuta `./setup-voice` y `skydive auto`. La descarga opcional comprueba SHA-256 de Vosk 0.3.45 y del modelo español pequeño 0.42. Usa la biblioteca de CPU para Linux x86_64. El modelo y el modo elegido quedan en `~/.local/share/skydive-es`, por separado de la instalación principal. Para retirarlos, vuelve a `skydive live`, detén el servicio y elimina esa carpeta si ya no la necesitas.
 
-**En modo auto, Super + Alt + V conecta de inmediato el monitor enfocado y el micrófono a Skydive.** Espera la onda verde antes de hablar. El mismo atajo en verde detiene todo. Tras 60 segundos sin actividad detectada aparece un punto azul fijo. Pulsa el atajo en azul para reanudar o di «oye asistente» y espera la onda verde. Al reconectar se inicia una sesión nueva y puede perderse el contexto anterior.
+**En modo auto, Super + Alt + V conecta de inmediato el monitor enfocado y el micrófono a Skydive.** Espera la onda verde antes de hablar. El mismo atajo en verde detiene todo. Tras 60 segundos sin actividad detectada aparece un punto azul fijo. Pulsa el atajo en azul para reanudar o di «Hey Sky», «Hola Sky» u «oye asistente» y espera la onda verde. Al reconectar se inicia una sesión nueva y puede perderse el contexto anterior.
 
 Los cambios de modo se aplican al próximo inicio con **Super + Alt + V**. **Super + Alt + Esc** detiene todo. El micrófono permanece activo mientras esté abierto el servicio.
 
 | Comando | Al iniciar |
 |---|---|
 | `skydive auto` | Conecta al iniciar. En espera detecta algunas órdenes directas como «puedes abrir YouTube», «busca…» y «dibuja…». |
-| `skydive phrase` | Arranca en espera. Usa «oye asistente» o pulsa el atajo otra vez. Recomendado en espacios compartidos. |
+| `skydive phrase` | Arranca en espera. Usa «Hey Sky», «Hola Sky» u «oye asistente» o pulsa el atajo otra vez. Recomendado en espacios compartidos. |
 | `skydive live` | Conexión continua original, útil para esperas largas. |
 | `skydive time` | Última medición del modo local en esta sesión de Linux. Tiempo del servicio y segundos conectados estimados, sin transcripciones. |
 
@@ -17,7 +17,7 @@ Los cambios de modo se aplican al próximo inicio con **Super + Alt + V**. **Sup
 
 **Ámbar** indica inicio o conexión. Al detectar otra petición compatible, el cliente inicia Freefall, entrega el texto reconocido por su entrada estándar y comparte pantalla enfocada y micrófono. Para una orden compleja puedes decir «oye asistente», esperar la **onda verde** y hablar con naturalidad. Durante la conexión se transmite el audio continuamente, incluso en modo con frase.
 
-En auto y phrase, tras 60 segundos sin voz reconocida, órdenes de escritorio, tinta o respuestas detectadas, el cliente solicita desconexión y vuelve al punto azul. Espera si hay un arrastre pendiente. Una espera silenciosa prolongada podría superar el umbral. El [modo proyecto](blender.md) y los arrastres pendientes pueden prolongar este margen hasta cinco minutos. Di «oye asistente desconecta» para volver a la espera. Si falla la detección, Super + Alt + Esc apaga todo. El planificador se fuerza apagado y se conservan 10 FPS. No se ha medido ahorro por variar los FPS.
+En auto y phrase, tras 60 segundos sin voz reconocida, órdenes de escritorio, tinta o respuestas detectadas, el cliente solicita desconexión y vuelve al punto azul. Espera si hay un arrastre pendiente. Una espera silenciosa prolongada podría superar el umbral. El [modo proyecto](blender.md) y los arrastres pendientes pueden prolongar este margen hasta cinco minutos. Di «oye asistente desconecta» o «para de escuchar» para volver a la espera. En azul el micrófono sigue activo localmente. Si falla la detección, Super + Alt + Esc apaga todo. El planificador se fuerza apagado y se conservan 10 FPS. No se ha medido ahorro por variar los FPS.
 
 ## Pruebas locales del 20 de diciembre de 2026
 
@@ -44,7 +44,7 @@ En una revisión de correo reconocida, el resumen usa categorías fijas como el 
 
 ## Respuestas habladas
 
-**Cada conexión empieza en texto.** Para controlar la voz hablando, instala también `./setup-voice`. Con la onda verde di **«háblame por voz»** y espera el punto ámbar junto a la onda. Al volver a la espera local se descarga el modelo. La preferencia de timbre se conserva. No necesitas instalar voces para dar instrucciones al agente.
+**Cada conexión empieza en texto.** Con el punto azul, «Hey Sky» y «Hola Sky» también sirven para reconectar. Para encender la voz en azul o verde, di **«Hey Sky, ¿puedes hablar?»** o «Hola Sky, ¿puedes hablarme?» sin hacer una pausa larga. La pregunta breve requiere el saludo para evitar activaciones en conversaciones cercanas. En ambientes ruidosos espera la onda verde antes de pedir la voz. Para controlar la voz hablando, instala también `./setup-voice`. Con la onda verde di **«háblame en voz alta»** o «háblame por voz». Escucharás «Voz activada» al encender la síntesis. Con el punto azul di «oye asistente» para reconectar en texto o **«oye asistente, háblame en voz alta»** para reconectar con voz. También puedes pedir la voz durante la conexión. Al volver a la espera local se descarga el modelo. La preferencia de timbre se conserva. No necesitas instalar voces para dar instrucciones al agente.
 
 
 Esta opción es independiente de la escucha con Vosk. Necesita `uv`, curl y pacat. Con el cliente actualizado y detenido, ejecuta una sola de estas variantes.

@@ -12,7 +12,7 @@ import time
 
 import cairo
 import gi
-from replies import Replies
+from replies import Replies, voice_denial
 from voice import Speaker
 
 # A tiny 2D meter shouldn't hold a GPU context throughout silent standby.
@@ -96,6 +96,7 @@ child = None
 project = False
 voice_error = False
 voice_active = False
+voice_started = 0.0
 typing_error = False
 mail_warned = False
 preview = sys.argv[1:] == ["--preview"]
@@ -266,14 +267,19 @@ def event(kind):
 
 
 def enable_voice():
-    global voice_active, voice_error
+    global voice_active, voice_error, voice_started
     if not connected or voice_active:
         return True
     voice_error = False
     speaker.start()
     voice_active = bool(speaker.proc and speaker.proc.poll() is None)
     area.queue_draw()
-    if not voice_active:
+    if voice_active:
+        voice_started = time.monotonic()
+        if voice_denial(subtitle.get_text()):
+            hide_caption()
+        speaker.send("Voz activada.")
+    else:
         notice("Voz no disponible. Revisa la instalación local de voz.")
     return True
 
@@ -292,6 +298,8 @@ def silence():
 def speak(text):
     if connected:
         if voice_active and speaker.proc and speaker.proc.poll() is None:
+            if time.monotonic() - voice_started < 8 and voice_denial(text):
+                return False
             speaker.send(text)
         elif os.getenv("SKYDIVE_CAPTIONS"):
             caption(text)

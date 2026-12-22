@@ -2,6 +2,8 @@
 
 [Volver al inicio](../README.md) · [Demostración en MP4](demo.mp4) · [Pruebas](validacion.md)
 
+Si instalaste desde `main`, también puedes [probar la edición por voz](edicion.md) con una página local. Esta mejora es posterior a la beta 1.
+
 El vídeo de 30 segundos usa voces sintéticas y una visualización de las órdenes locales. La lectura de ejemplo se corta en el momento calculado a partir del reconocimiento de «detente» en una pista aislada. Las respuestas y los tiempos de la conversación están editados. La prueba no conecta una cuenta ni abre correo. Para ver el control de dos aplicaciones con el servicio real, consulta las [capturas del ensayo anterior](validacion.md#voz-y-control-de-dos-aplicaciones).
 
 ## Compatibilidad

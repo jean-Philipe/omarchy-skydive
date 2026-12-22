@@ -5,7 +5,10 @@ Unofficial voice control for Omarchy with Hyprland Lua, Linux x86_64 and user sy
 **During a live session, your microphone and focused display stream to OpenAI. The agent can act in signed-in apps.** Close private windows and supervise every action. Muting the mic does not stop screen sharing. Explicit confirmation prompts detected by this minimal interface are denied. This cannot guarantee that every sensitive action will ask first.
 
 ```bash
-omarchy pkg add git curl python python-gobject python-cairo gtk4 gtk4-layer-shell grim wtype libpulse wireplumber libnotify procps-ng
+omarchy pkg add \
+  git curl python python-gobject python-cairo \
+  gtk4 gtk4-layer-shell at-spi2-core grim wtype \
+  libpulse wireplumber libnotify procps-ng
 git clone https://github.com/jean-Philipe/omarchy-skydive.git
 cd omarchy-skydive
 ./manage check
@@ -37,6 +40,12 @@ The [30-second video](demo.mp4) is an edited visualization of local recognition 
 
 The installer expects a regular file at `~/.config/hypr/bindings.lua`, a home path without spaces and three available shortcuts. Optional speech playback needs `uv`. CPU synthesis is available without NVIDIA hardware. The CUDA option targets CUDA 12 and cuDNN 9. If voice interruption fails, use **Super + Alt + C** to cancel playback or **Super + Alt + Esc** to shut down the client.
 
-## Protected editing in Gmail
+## Accessible editing on main
 
-Use Chromium with AT-SPI enabled. Open one draft and place the cursor in its body before dictating. When the Wayland adapter recognizes a compose surface, it restricts automated clicks and shortcuts. The first body edit binds the session to that editor. If verification fails, inspect the text before restarting. Stop the client with **Super + Alt + Esc** before switching tasks, closing, discarding, scheduling or sending manually. Detection depends on the window title and accessible editor labels. Other windows or input paths may be unprotected.
+Open the local [practice page](practica.html) in Chromium or Edge. Ask Skydive to focus Notas, change “dos” to “cuatro”, then replace “Lago” with “Río cristalino” in Itinerario. Check that all four list items remain. Ask to show the Resumen heading. Live requests still share your screen and microphone.
+
+The adapter supports scrolling to a named element, focusing a field, selecting text, inserting paragraphs, replacing exact matches and rewriting a whole field. Full replacements may lose formatting. Some editors expose insufficient information through AT-SPI. See [technical notes in Spanish](edicion.md).
+
+## Protected editing in Gmail and Outlook web
+
+Use Chromium or Edge with AT-SPI enabled. Open one draft and place the cursor in its body before dictating. When the Wayland adapter recognizes a compose surface, it restricts automated clicks and shortcuts. The first body edit binds the session to that editor. If verification fails, inspect the text before restarting. Stop the client with **Super + Alt + Esc** before switching tasks, closing, discarding, scheduling or sending manually. Detection depends on the window title and accessible editor labels. Other windows or input paths may be unprotected.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Práctica de edición · Omarchy Skydive</title>
+<style>
+body{margin:auto;max-width:44rem;padding:5vw;background:#10191e;color:#ebf6f5;font:1.1rem/1.55 system-ui}
+small,h2{color:#78e8ca}h1{line-height:1.12;font-size:clamp(2rem,6vw,3.2rem)}
+section{margin:2rem 0}textarea,div{box-sizing:border-box;width:100%;border:1px solid #54807a;border-radius:.75rem;background:#1d3036;color:inherit;padding:1rem;font:inherit}
+:focus{outline:3px solid #78e8ca}ol{margin:0}footer{min-height:65vh;padding-top:15vh}
+</style>
+<main>
+<small>OMARCHY SKYDIVE / PRÁCTICA LOCAL</small>
+<h1>Prueba una edición sin abrir tu correo</h1>
+<p>Esta página no guarda ni envía datos. Si activas Skydive, compartes pantalla y micrófono con OpenAI. Usa solo texto ficticio.</p>
+<section>
+<h2><label for="notes">Notas</label></h2>
+<p>Pide «En Notas cambia dos por cuatro».</p>
+<textarea id="notes" rows="3">Uno dos tres.</textarea>
+</section>
+<section>
+<h2>Itinerario</h2>
+<p>Pide «En Itinerario cambia Lago por Río cristalino y conserva la lista».</p>
+<div id="trip" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Itinerario"><ol><li>Bosque</li><li>Lago</li><li>Playa</li><li>Sierra</li></ol></div>
+</section>
+<p>Después pide «Muéstrame el título Resumen».</p>
+</main>
+<footer>
+<h2>Resumen</h2>
+<p>Comprueba que en Notas diga «Uno cuatro tres.» y que el itinerario conserve los cuatro números. Solo el segundo destino debe haber cambiado.</p>
+<p>Para empezar de nuevo, vuelve a abrir el archivo.</p>
+</footer>
+</html>
